@@ -122,6 +122,29 @@ test('an ongoing card can replace a fixed refusal with changed pressure or clear
     assert.match(DIRECTOR_SYSTEM, /Review effects separately from their card/);
 });
 
+test('selecting unchanged cards sends every saved effect without another effect review, even over target', async () => {
+    const effects = Array.from({ length: 5 }, (_, i) => ({
+        label: `Retained influence ${i}`, weight: 2, scope: 'Village gatherings',
+        pressure: `Influence ${i}: ${'Shared village interests. '.repeat(50)}`,
+    }));
+    const first = await run(emptyCampaign(), { ...response(), upsert: [proposal('r1-kitchen', { effects })] });
+    assert.equal(first.accepted, true, first.error);
+    const before = structuredClone(first.state);
+    // No upsert, repeated effects or separate review decision: selecting the
+    // existing card must be enough to pass all of its saved effects through.
+    const result = await run(first.state, { ...response(), upsert: [] }, { writerTarget: 2400 });
+    assert.equal(result.accepted, true, result.error);
+    assert.deepEqual(result.plannerNotices, []);
+    const budget = campaignPayloadBudget(result.state);
+    assert.ok(budget.overTarget > 0);
+    assert.equal(budget.blocked, false);
+    assert.equal(budget.omitted, 0);
+    const packet = JSON.parse(budget.payload.replace(/<\/?tale-fairy-context>/g, ''));
+    assert.deepEqual(packet.story_context[0].effects, effects);
+    assert.deepEqual(nodes(result)[0].effects, effects);
+    assert.deepEqual(first.state, before);
+});
+
 test('saved effect packets still authenticate while outgoing guidance uses open responses', async () => {
     const result = await run();
     assert.equal(result.accepted, true, result.error);
@@ -715,6 +738,31 @@ test('rebuilds reserve ids without retaining the old map or archives', async () 
     assert.deepEqual(nodes(result).map(row => row.id), ['r2-fresh']);
     assert.deepEqual(result.state.archive, []);
     assert.deepEqual(JSON.parse(result.input.prompt).previous_preparation.nodes, []);
+});
+
+test('omitted or quoted advisory cadence does not fail an otherwise valid plan', async () => {
+    const raw = response();
+    delete raw.reviewAfter;
+    assert.ok(!DIRECTOR_SCHEMA.value.required.includes('reviewAfter'));
+    const fresh = await run(emptyCampaign(), raw);
+    assert.equal(fresh.accepted, true, fresh.error);
+    assert.equal(fresh.state.workingPlan.storyStructure.reviewAfter, 12);
+
+    const quoted = await run(fresh.state, { ...raw, reviewAfter: ' 16 ' });
+    assert.equal(quoted.accepted, true, quoted.error);
+    assert.deepEqual(quoted.responseAdjustments, ['$.reviewAfter']);
+    assert.equal(quoted.state.workingPlan.storyStructure.reviewAfter, 16);
+
+    const next = await run(quoted.state, raw);
+    assert.equal(next.accepted, true, next.error);
+    assert.equal(next.state.workingPlan.storyStructure.reviewAfter, 16);
+
+    const missingActions = { ...raw };
+    delete missingActions.retire;
+    const rejected = await run(next.state, missingActions);
+    assert.equal(rejected.accepted, false);
+    assert.match(rejected.error, /\$\.retire: array required/);
+    assert.equal(rejected.state, next.state);
 });
 
 test('saved graph tampering fails validation without normalizing it away', async () => {

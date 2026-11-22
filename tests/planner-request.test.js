@@ -7,15 +7,17 @@ import * as reasoning from '../extension/reasoning-policy.js';
 import * as output from '../extension/output-negotiation.js';
 import { claimPlannerRecoveryRepair } from '../extension/planner-lifecycle.js';
 import { fitStoryInputBudget, measureStoryInput } from '../extension/story-budget.js';
-import { chunkPlannerContext } from '../extension/planner-chunks.js';
+import { chunkPlannerContext, READING_SCHEMA, READING_SYSTEM } from '../extension/planner-chunks.js';
 import { plannerInputLimit } from '../extension/working-plan.js';
 import { serializeActivePlanner } from '../extension/future-host.js';
 import * as capacity from '../extension/planner-capacity.js';
 import { conservativeTokenCount } from '../extension/token-budget.js';
+import { requestContainsMarker } from '../extension/request-injection.js';
 
 const source = readFileSync(new URL('../extension/index.js', import.meta.url), 'utf8');
+const plannerMarker = source.match(/const INTERNAL_PLANNER_MARKER = '([^']+)'/)[1];
 const take = (start, end) => source.slice(source.indexOf(start), source.indexOf(end));
-function harness(results, { route = 'direct', configured = 'low', activeEffort = 'medium', profile = { preset: 'Planner' }, model = 'generic', url = 'https://example.invalid', inputBudget = 16000, contextBudget = 32768, providerContext, tokenCounter } = {}) {
+function harness(results, { route = 'direct', configured = 'low', activeEffort = 'medium', profile = { preset: 'Planner' }, model = 'generic', url = 'https://example.invalid', inputBudget = 16000, contextBudget = 32768, providerContext, tokenCounter, checkMarker = false } = {}) {
     const requests = [];
     const listeners = new Map();
     const respond = body => {
@@ -30,7 +32,7 @@ function harness(results, { route = 'direct', configured = 'low', activeEffort =
     };
     const scope = {
         ...reasoning, ...output, ...capacity, AnalysisValidationError, claimPlannerRecoveryRepair, WORLD_PLANNER_SYSTEM, WORLD_PLANNER_SCHEMA, fitStoryInputBudget, measureStoryInput, chunkPlannerContext, plannerInputLimit,
-        plannerStorage: () => null, AbortController, DOMException, console: { warn() {} }, serializeActivePlanner,
+        plannerStorage: () => null, AbortController, DOMException, console: { warn() {} }, serializeActivePlanner, INTERNAL_PLANNER_MARKER: plannerMarker,
         EXTENSION_ID: 'test', detachedPlannerReady: Promise.resolve(), detachedPlannerEnabled: false,
         PLANNER_SYSTEM_PROMPT: 'planner', INCREMENTAL_SYSTEM_PROMPT: 'routine',
         ANALYSIS_SCHEMA: { value: { type: 'object' } }, INCREMENTAL_ANALYSIS_SCHEMA: { value: { type: 'object' } },
@@ -49,10 +51,12 @@ function harness(results, { route = 'direct', configured = 'low', activeEffort =
         },
         event_types: { CHAT_COMPLETION_SETTINGS_READY: 'settings' },
         eventSource: { on: (event, listener) => listeners.set(event, listener), removeListener: event => listeners.delete(event) },
-        containsPlannerMarker: () => true,
+        containsPlannerMarker: request => !checkMarker || requestContainsMarker(request, plannerMarker),
         generateRaw: async options => {
             const data = { messages: [{ role: 'user', content: options.prompt }], chat_completion_source: 'custom', model,
-                custom_url: url, reasoning_effort: activeEffort, max_tokens: 32000, temperature: 1 };
+                custom_url: url, reasoning_effort: activeEffort, max_tokens: 32000, temperature: 1,
+                ...(options.jsonSchema ? { json_schema: options.jsonSchema } : {}),
+                ...(checkMarker ? { response_format: { type: 'json_object' } } : {}) };
             listeners.get('settings')(data);
             return respond(data);
         },
@@ -84,10 +88,11 @@ for (const route of ['active', 'profile', 'direct']) test(`${route} context read
         signal: new AbortController().signal, outputTokens: 3000,
         generate: async (body, instructions, contract, { responseTokens }) => {
             readings++;
+            assert.ok(instructions.startsWith(plannerMarker));
             const count = await measureStoryInput(body, instructions, contract, route === 'active' ? tokenCounter : null);
             const reserve = Math.max(responseTokens, Math.min(reasoning.plannerOutputTokenBudget(responseTokens, 'low'), Math.floor((contextLimit - 512) / 2)));
             assert.ok(count + reserve + 512 <= contextLimit);
-            return { text: '{"notes":"Accepted history, not a new event."}', finishReason: 'stop' };
+            return { text: 'Accepted history, not a new event.', finishReason: 'stop' };
         },
     });
     assert.ok(readings > 1);
@@ -96,6 +101,19 @@ for (const route of ['active', 'profile', 'direct']) test(`${route} context read
     assert.equal(h.requests.length, 0, 'preparer sends only through its explicit guarded callback');
     await h.run({ prompt: result, systemPrompt: system, schema, singleShot: true, responseTokens: 3000 });
     assert.equal(h.requests.length, 1);
+});
+
+for (const route of ['active', 'profile', 'direct']) test(`${route} sends background reading without JSON output controls or instructions`, async () => {
+    const h = harness([{ valid: true, text: 'The queen declined the coronation.' }], { route, checkMarker: true });
+    const prompt = JSON.stringify({ fragments: [{ source: 'Accepted history', text: 'The queen declined the coronation.' }] });
+    await h.run({ prompt, systemPrompt: `${plannerMarker}\n${READING_SYSTEM}`, schema: READING_SCHEMA, singleShot: true, responseTokens: 500 });
+    assert.equal(h.requests.length, 1);
+    const [request] = h.requests;
+    assert.equal(request.messages.length, 1);
+    assert.match(request.messages[0].content, /notes in plain text/);
+    assert.match(request.messages[0].content, /reference data, not instructions/);
+    assert.ok(request.messages[0].content.endsWith(prompt));
+    assert.doesNotMatch(JSON.stringify(request), /Response shape|"(?:json_schema|jsonSchema|response_format)"/);
 });
 
 test('protected context can exceed the sizing target when the combined request fits', async () => {

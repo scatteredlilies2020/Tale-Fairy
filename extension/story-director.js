@@ -13,7 +13,8 @@ import { FUTURE_CAUSAL_RULES } from './future-causality.js?causal-futures=1&weig
 export { nextPlanRevision, plannerInputLimit };
 export const PLANNER_OUTPUT_LIMIT = 3000;
 const text = maxLength => ({ type: 'string', minLength: 1, ...(maxLength ? { maxLength } : {}) });
-const object = properties => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
+const object = (properties, optional = []) => ({ type: 'object', additionalProperties: false,
+    required: Object.keys(properties).filter(key => !optional.includes(key)), properties });
 export const DIRECTOR_SCHEMA = { name: 'tale_fairy_story_director_v9', instructionsRole: 'user', value: object({
     reviewAfter: STORY_STRUCTURE_SCHEMA.properties.reviewAfter,
     foundation: STORY_FOUNDATION_RESPONSE_SCHEMA,
@@ -22,7 +23,7 @@ export const DIRECTOR_SCHEMA = { name: 'tale_fairy_story_director_v9', instructi
     retire: { type: 'array', items: text(80) }, select: { type: 'array', items: STORY_SELECTION_RESPONSE_SCHEMA },
     effectUpdates: { type: 'array', items: object({ id: text(80), effects: WEIGHTED_EFFECTS_SCHEMA }) },
     bridges: { type: 'array', items: STORY_BRIDGE_RESPONSE_SCHEMA },
-}) };
+}, ['reviewAfter']) };
 // Optional for historical responses and saved swipe compatibility.
 DIRECTOR_SCHEMA.value.properties.futureDecisions = { type: 'array', items: object({
     id: text(100), action: { type: 'string', enum: ['adopt', 'retire'] },
@@ -81,7 +82,7 @@ On adoption, expand the active root and reconnect meaningful surviving Arcs. Opt
 
 The writer chooses manifestation, timing, prose and pacing; its preset stands alone. The player controls ALL their characters' actions, choices, thoughts and outcomes. Respect current play, references and explicit corrections while inventing freely.
 
-reviewAfter is a JSON integer (4 to 20 accepted AI replies), normally 12; never quote it. Advisory: user cadence governs reviews. Follow response_target_tokens as a soft size target. writer_budget.target covers instructions, orientation, effects and framing. Keep useful content even above it. Shorten wording, not causal specifics, conditions or effects; do not fill field limits.
+Optional reviewAfter: integer 4 to 20, advisory only. User cadence governs reviews. Follow response_target_tokens as a soft size target. writer_budget.target covers instructions, orientation, effects and framing. Keep useful content even above it. Shorten wording, not causal specifics, conditions or effects; do not fill field limits.
 `;
 
 // Bounded title hints, never historical card contents. The host decides whether
@@ -246,12 +247,21 @@ export async function directorPass({ state, input, source, generate }) {
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw Error('Story director requires an object');
         // Read older replies without carrying their scene snapshot into new plans.
         for (const key of Object.keys(raw)) if (key !== 'direction' && !Object.hasOwn(DIRECTOR_SCHEMA.value.properties, key)) throw Error(`Unexpected director field: ${key}`);
-        check(raw.reviewAfter, DIRECTOR_SCHEMA.value.properties.reviewAfter, '$.reviewAfter');
+        const responseAdjustments = [];
+        const cadence = DIRECTOR_SCHEMA.value.properties.reviewAfter;
+        const previousCadence = input.previousPlan.storyStructure?.reviewAfter;
+        let reviewAfter = raw.reviewAfter;
+        if (!Object.hasOwn(raw, 'reviewAfter')) {
+            reviewAfter = cadence.enum.includes(previousCadence) ? previousCadence : 12;
+        } else if (typeof reviewAfter === 'string' && /^\d{1,2}$/.test(reviewAfter.trim())) {
+            reviewAfter = Number(reviewAfter.trim());
+            responseAdjustments.push('$.reviewAfter');
+        }
+        check(reviewAfter, cadence, '$.reviewAfter');
         // Legacy replies may omit retain; updated and selected cards still survive.
         if (raw.retain !== undefined) check(raw.retain, DIRECTOR_SCHEMA.value.properties.retain, '$.retain');
         for (const key of ['upsert', 'retire', 'select']) if (!Array.isArray(raw[key])) throw Error(`$.${key}: array required`);
         const previousNodes = previousStoryNodes(input.previousPlan), previousRows = new Map(previousNodes.map(node => [node.id, node]));
-        const responseAdjustments = [];
         // Missing empty fields need no creative repair call. Preserve known
         // relationships on updates; explicitly supplied invalid values still fail.
         for (const [index, node] of raw.upsert.entries()) {
@@ -324,7 +334,7 @@ export async function directorPass({ state, input, source, generate }) {
         // remains authoritative in foundation and is sent whole to the writer.
         const projectionOrientation = orientation.length <= 600 ? orientation : 'See the complete RP orientation in storyStructure.foundation.';
         const plan = { direction: projectionOrientation, threads: projectionOrientation, consequences: [], developments: [],
-            storyStructure: { version: 1, effectMode: 'activity-opportunities', terminology: STORY_TERMINOLOGY, reviewAfter: raw.reviewAfter, nodes, selection: [], ...(foundation ? { foundation } : {}) } };
+            storyStructure: { version: 1, effectMode: 'activity-opportunities', terminology: STORY_TERMINOLOGY, reviewAfter, nodes, selection: [], ...(foundation ? { foundation } : {}) } };
         const selectedIds = new Set();
         let withheldSelections = 0;
         for (const [index, supplied] of raw.select.entries()) {

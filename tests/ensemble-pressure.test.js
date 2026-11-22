@@ -233,7 +233,7 @@ test('director asks for broad original invention, canon causality and finite car
         /role or viewpoint switch is not a new premise/, /Correct inherited frames/,
         /persists longer than any card and changes least often/, /finished cards do not redefine it/,
         /contain biographies, current plots, writing rules or overly narrow scope/, /revise only parts made irrelevant/,
-        /"" when no previous reminder or no change/, /reviewAfter is a JSON integer/,
+        /"" when no previous reminder or no change/, /Optional reviewAfter: integer 4 to 20, advisory only/,
         /every clause must survive completed cards and changed viewpoints/,
         /Character-specific concerns belong in cards/]) {
         assert.match(contract, requirement);

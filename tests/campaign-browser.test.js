@@ -26,6 +26,7 @@ import { legacyPlotInputKey, GENERATION_CONTEXT_KEY, generationContextEntries, c
 import { campaignPayload, campaignPayloadBudget, boundedCampaignPayload, contractedCampaignPayload, objectiveGuidancePayload, legacyCampaignPayload, validCampaignState } from '../extension/campaign-planner.js';
 
 const source = readFileSync(new URL('../extension/index.js', import.meta.url), 'utf8');
+const plannerMarker = source.match(/const INTERNAL_PLANNER_MARKER = '([^']+)'/)[1];
 test('notebook presents integrated horizons once and distinguishes quiet from legacy selection', () => {
     const scope = vm.createContext({});
     vm.runInContext(source.match(/function campaignSelectionSummary\([^]*?^}/m)[0], scope);
@@ -189,7 +190,7 @@ function browser(send = async args => plannedResponse(args), initialState = defa
         loadState: loadPlannerState, defaultState: defaultPlannerState,
         plannerStorage: () => ({ getItem: key => shared.get(key), setItem: (key, value) => shared.set(key, value), removeItem: key => shared.delete(key) }),
         withPlannerTabLock: (_id, task) => task(),
-        chunkPlannerContext, measureStoryInput, plannerContextLimit, plannerOutputTokenBudget,
+        chunkPlannerContext, measureStoryInput, plannerContextLimit, plannerOutputTokenBudget, INTERNAL_PLANNER_MARKER: plannerMarker,
         plannerReasoningMode: () => h.settings.analysisReasoningMode,
         requestAnalysisOnce: async (prompt, signal, meta, spec) => {
             requests.push({ prompt, signal, meta, spec });
@@ -237,7 +238,7 @@ const bothReply = ({ prompt, spec }) => JSON.stringify(spec.schema.name === 'tal
 
 for (const mode of ['Guide now', 'automatic', 'Full rebuild']) test(`${mode} chunks oversized CM for both owners behind one action`, async () => {
     const h = browser(async args => args.spec.schema.name === READING_SCHEMA.name
-        ? JSON.stringify({ notes: 'Accepted village history; current play supersedes it. Provisional royal ambitions remain proposals.' })
+        ? 'Accepted village history; current play supersedes it. Provisional royal ambitions remain proposals.'
         : bothReply(args), defaultState(), { director: true, future: true });
     const story = 'Accepted neighborhood history and unresolved royal questions. '.repeat(5000) + 'LAST HISTORY DETAIL';
     const memory = { ...memorySnapshot(), prompt: `<continuity>\nStory so far:\n${story}\n</continuity>` };
@@ -250,9 +251,11 @@ for (const mode of ['Guide now', 'automatic', 'Full rebuild']) test(`${mode} chu
     const readings = h.requests.filter(r => r.spec.schema.name === READING_SCHEMA.name);
     const finals = h.requests.filter(r => r.spec.schema.name !== READING_SCHEMA.name);
     assert.ok(readings.length >= 4);
+    assert.ok(readings.every(r => r.spec.systemPrompt.startsWith(plannerMarker)));
     assert.equal(finals.length, 2, 'one final generation per owner, no merge generation');
     assert.ok(readings.every(r => r.meta === null && r.spec.responseTokens >= 128), 'notes cannot become detached final-plan jobs');
     assert.ok(finals.every(r => r.meta?.campaign && JSON.parse(r.prompt).context_reading));
+    assert.ok(finals.every(r => JSON.parse(r.prompt).context_reading.notes.every(note => note.startsWith('Accepted village history;'))));
     assert.ok(finals.every(r => JSON.parse(r.prompt).accepted_messages.length > 0));
     assert.equal(h.context.chatMetadata.taleFairyCampaignAttempt.status, 'complete');
     assert.equal(h.context.chatMetadata.taleFairyFutureAttempt.status, 'complete');

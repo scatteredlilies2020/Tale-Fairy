@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chunkPlannerContext, readingSources, READING_SCHEMA, READING_SYSTEM } from '../extension/planner-chunks.js';
+import { chunkPlannerContext, readingSources, readPlannerNotes, READING_SCHEMA, READING_SYSTEM } from '../extension/planner-chunks.js';
 import { storyInputTokens } from '../extension/story-budget.js';
 import { DIRECTOR_SCHEMA, DIRECTOR_SYSTEM } from '../extension/story-director.js';
 import { FUTURE_SCHEMA, FUTURE_SYSTEM } from '../extension/future-planner.js';
@@ -15,7 +15,7 @@ const source = () => ({
     previous_preparation: { nodes: [{ id: 'r1-accession', effects: ['Royal pressure +2'] }] },
 });
 const schema = { name: 'test_planner', value: { type: 'object' } };
-const notes = text => ({ text: JSON.stringify({ notes: text }), finishReason: 'stop' });
+const notes = text => ({ text, finishReason: 'stop' });
 const settings = { system: 'Plan from the supplied context.', schema, contextLimit: 4096, outputTokens: 1000 };
 
 test('fitting context keeps identical bytes and buys no reading request', async () => {
@@ -91,12 +91,22 @@ test('oversized protected instructions/messages/saved plans stop before any read
     }
 });
 
-for (const result of [notes(''), { text: '{bad JSON', finishReason: 'stop' }, { text: '{"notes":"cut"}', finishReason: 'length' },
-    { text: '{"notes":"invented","plan":{}}', finishReason: 'stop' }]) {
+test('reads multiline notes and tolerates presentation wrappers without admitting extra response fields', () => {
+    const prose = '[Continuity Memory] The queen refused.\n[World book] Trade resumes in March.';
+    for (const text of [prose, `\`\`\`text\n${prose}\n\`\`\``, JSON.stringify(prose),
+        JSON.stringify({ notes: prose, plan: 'Do not pass this through.' }), `\`\`\`json\n${JSON.stringify({ notes: prose })}\n\`\`\``]) {
+        assert.equal(readPlannerNotes(notes(text)), prose);
+    }
+    assert.equal(readPlannerNotes(notes('"No trade," the queen said.')), '"No trade," the queen said.');
+});
+
+for (const result of [notes(''), notes('{bad JSON'), notes('```text\nUnclosed fence'),
+    { text: 'Complete-looking notes.', finishReason: 'MAX_OUTPUT_TOKENS' },
+    notes('{"notes":[],"plan":{}}'), notes('null'), notes('["Not a prose response"]')]) {
     test(`invalid/truncated intermediate notes stop immediately (${result.text.slice(0, 24)})`, async () => {
         let calls = 0;
         await assert.rejects(chunkPlannerContext({ ...settings, prompt: JSON.stringify({ story_summary: { text: 'History. '.repeat(5000) } }),
-            generate: async () => { calls++; return result; } }));
+            generate: async () => { calls++; return result; } }), /context-reading (?:notes|response); saved preparation is intact/);
         assert.equal(calls, 1);
     });
 }
