@@ -31,6 +31,7 @@ import { DEFAULT_REFRESH_INTERVAL, markAssistantTurn, normalizePlannerSchedule, 
 import { resolveInjectionPlacement } from './injection-placement.js?v=0.13.9';
 import { DEFAULT_INJECTION_ROLE, normalizeInjectionRole } from './injection-role.js?v=0.13.9';
 import { clearPromptManagerInjection, configurePromptManagerInjection } from './prompt-manager-injection.js?v=0.13.9';
+import { blankSavedPromptMemory, isUnsavedPromptExport } from './preset-leak-guard.js';
 import { chatHasCurrentGuidance, ensureGuidanceInChat, ensureGuidanceInText, extractTaleFairyContext, requestContainsMarker, textHasCurrentGuidance } from './request-injection.js?v=0.14.22';
 import { discoverDirectModels } from './models.js?model-discovery=2';
 import { buildReasoningRequest, isMandatoryReasoningError, isReasoningControlError, normalizeReasoningMode, plannerModelRejectsTemperature, plannerOutputTokenBudget, reasoningFallbackPayload, resolveReasoningMode } from './reasoning-policy.js?v=0.14.35&gemini4=1';
@@ -4546,6 +4547,37 @@ eventSource.on(event_types.CHAT_CHANGED, () => {
 for (const event of [event_types.CONNECTION_PROFILE_CREATED, event_types.CONNECTION_PROFILE_UPDATED, event_types.CONNECTION_PROFILE_DELETED]) {
     if (event) eventSource.on(event, () => refreshConnectionProfiles());
 }
+// The Prompt Manager slot holds the current guide between requests for
+// SillyTavern's token preview. Nothing that saves or exports prompts may
+// carry it out of the page.
+// SillyTavern restores the slot from settings.json before extensions load and
+// emits nothing afterwards, so empty it here: it belongs to whichever chat was
+// open when settings were last saved.
+blankSavedPromptMemory(oai_settings?.prompts);
+const refillPromptManagerSlot = () => updatePrompt(loadState(currentContext().chatMetadata));
+if (event_types.OAI_PRESET_CHANGED_BEFORE) eventSource.on(event_types.OAI_PRESET_CHANGED_BEFORE, event => {
+    if (!blankSavedPromptMemory(event?.preset?.prompts) || !event.presetName) return;
+    // "New preset" writes its file before announcing the change, and presets
+    // saved earlier stay dirty until they are selected.
+    Promise.resolve(event.savePreset?.(event.presetName, event.preset, false))
+        .catch(error => console.warn(`[${EXTENSION_ID}] Could not remove the guide from preset ${event.presetName}`, error));
+});
+if (event_types.OAI_PRESET_CHANGED_AFTER) eventSource.on(event_types.OAI_PRESET_CHANGED_AFTER, refillPromptManagerSlot);
+if (event_types.OAI_PRESET_IMPORT_READY) eventSource.on(event_types.OAI_PRESET_IMPORT_READY, event => blankSavedPromptMemory(event?.data?.prompts));
+if (event_types.OAI_PRESET_EXPORT_READY) eventSource.on(event_types.OAI_PRESET_EXPORT_READY, preset => blankSavedPromptMemory(preset?.prompts));
+if (event_types.PRESET_RENAMED) eventSource.on(event_types.PRESET_RENAMED, event => {
+    // Renaming ends with a scripted Update. jQuery runs SillyTavern's handler
+    // before any listener can see that click, so blank the slot first; the
+    // click guard refills it once the file has been built.
+    if (event?.apiId === 'openai') clearPromptManagerInjection(promptManager);
+});
+// "Update preset" and the Prompt Manager export read the live slot without an
+// event. The capture phase runs before SillyTavern's own handler builds the file.
+globalThis.document?.addEventListener?.('click', event => {
+    if (!isUnsavedPromptExport(event.target)) return;
+    clearPromptManagerInjection(promptManager);
+    setTimeout(refillPromptManagerSlot, 0);
+}, true);
 // Third-party modules can load before the Extensions settings drawer exists.
 // Observe briefly instead of assuming one startup event is late enough.
 eventSource.on(event_types.EXTENSIONS_FIRST_LOAD, startUIMounting);
