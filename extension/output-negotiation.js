@@ -6,6 +6,11 @@ export const PLANNER_OUTPUT_MODE = Object.freeze({
 
 export function plannerOutputModes({ provider = '', model = '', url = '' } = {}) {
     const identity = `${provider} ${model} ${url}`;
+    // Anthropic endpoints receive prompt instructions through the server
+    // plugin's native transport; schema negotiation is not attempted.
+    if (String(provider).toLowerCase() === 'anthropic') {
+        return [PLANNER_OUTPUT_MODE.PROMPT_ONLY];
+    }
     // DeepSeek's OpenAI-compatible routes currently reject response_format,
     // including json_object. Do not make a knowingly invalid capability probe
     // on every page load; prompt instructions plus deterministic validation are

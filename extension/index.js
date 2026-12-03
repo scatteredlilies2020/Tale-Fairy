@@ -1,6 +1,6 @@
-import { sha256 } from './sha256.js?v=0.20.19';
-import { createStorageMigrationClient, storageMigrationLabel, storageMaintenanceDetails } from './storage-migration.js?v=0.20.19&chat-maintenance=1&world-frame-activities=1';
-import { upgradeChatMetadata } from './chat-maintenance.js?v=0.20.19&effect-migration=1&effect-retention=1&planner-input=1&episode-fields=1&token-budget=1&rp-plot=1&progress=1&response=2&history-budget=1&partial-updates=1&partial-evidence=1&creative=1&follow-through=1&compaction=1&working-plan=1&guidance-preview=1&draft-budget=1&recovery=1&review-checkpoint=1&commit-revision=1&rp-opportunities=1&rp-understanding=1&soft-targets=1&story-map=1&story-goal=2&story-horizons=1&story-progression=1&rp-activities=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&story-lifecycle=1&story-life=1&future-entry=1&persistent-entry=1&autonomous-life=1&request-policy=2&concise-prompts=1&relaxed-conditions=1&rp-departures=1&horizon-links=3&story-director=1&story-structure=1&full-rebuild=1&empty-fields=1&open-scope=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&planner-timeout=1&player-cards=1&no-phase=1&present-future=1&creative-planning=1&fresh-summary=1&world-frame=1&frame-stability=1&rp-world-frame=1&portable-frame=1&genre-frame=1&arc-focus=1&server-jobs=1&saga-hierarchy=1&chapter-labels=1&future-chapters=1&chapter-scope=2&future-cards=1&story-persistence=1&future-controls=1&causal-futures=1&context-guard=1&writer-target=2&writer-fit=1&continuous-guidance=2&compact-cache=1&gemini4=1&nonblocking-injection=1&bounded-retries=1&passive-browsing=1&resource-policy=1&pending-recovery=1&future-notes=1&fork-sdk=1&causal-effects=1&world-initiative=1&model-discovery=2&future-decision-blank=1&weighted-influences=2&future-bridges=1&context-chunks=1&shared-plans=1&bulk-storage=1&chat-maintenance=1&world-frame-activities=1';
+import { sha256 } from './sha256.js?v=0.20.20';
+import { createStorageMigrationClient, storageMigrationLabel, storageMaintenanceDetails } from './storage-migration.js?v=0.20.20&chat-maintenance=1&world-frame-activities=1';
+import { upgradeChatMetadata } from './chat-maintenance.js?v=0.20.20&effect-migration=1&effect-retention=1&planner-input=1&episode-fields=1&token-budget=1&rp-plot=1&progress=1&response=2&history-budget=1&partial-updates=1&partial-evidence=1&creative=1&follow-through=1&compaction=1&working-plan=1&guidance-preview=1&draft-budget=1&recovery=1&review-checkpoint=1&commit-revision=1&rp-opportunities=1&rp-understanding=1&soft-targets=1&story-map=1&story-goal=2&story-horizons=1&story-progression=1&rp-activities=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&story-lifecycle=1&story-life=1&future-entry=1&persistent-entry=1&autonomous-life=1&request-policy=2&concise-prompts=1&relaxed-conditions=1&rp-departures=1&horizon-links=3&story-director=1&story-structure=1&full-rebuild=1&empty-fields=1&open-scope=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&planner-timeout=1&player-cards=1&no-phase=1&present-future=1&creative-planning=1&fresh-summary=1&world-frame=1&frame-stability=1&rp-world-frame=1&portable-frame=1&genre-frame=1&arc-focus=1&server-jobs=1&saga-hierarchy=1&chapter-labels=1&future-chapters=1&chapter-scope=2&future-cards=1&story-persistence=1&future-controls=1&causal-futures=1&context-guard=1&writer-target=2&writer-fit=1&continuous-guidance=2&compact-cache=1&gemini4=1&nonblocking-injection=1&bounded-retries=1&passive-browsing=1&resource-policy=1&pending-recovery=1&future-notes=1&fork-sdk=1&causal-effects=1&world-initiative=1&model-discovery=2&future-decision-blank=1&weighted-influences=2&future-bridges=1&context-chunks=1&shared-plans=1&bulk-storage=1&chat-maintenance=1&world-frame-activities=1';
 import { PROBLEM_LOG_KEY, problemHistory, appendProblem, clearProblems, attemptProblem, attemptProblemDismissed, problemMessage } from './problem-log.js?v=0.20.16';
 import { normalizePlannerContext, plannerContextLimit, plannerInputCapacity, plannerOutputCapacity, plannerModeInputTokens } from './planner-capacity.js?context-guard=1&concise-prompts=1&portable-frame=1&horizon-links=3';
 import { renderFutureCards } from './future-cards.js?future-cards=1&future-controls=1&causal-futures=1&problem-log=1';
@@ -33,7 +33,7 @@ import { DEFAULT_INJECTION_ROLE, normalizeInjectionRole } from './injection-role
 import { clearPromptManagerInjection, configurePromptManagerInjection } from './prompt-manager-injection.js?v=0.13.9';
 import { blankSavedPromptMemory, isUnsavedPromptExport } from './preset-leak-guard.js';
 import { chatHasCurrentGuidance, ensureGuidanceInChat, ensureGuidanceInText, extractTaleFairyContext, requestContainsMarker, textHasCurrentGuidance } from './request-injection.js?v=0.14.22';
-import { discoverDirectModels } from './models.js?model-discovery=2';
+import { discoverDirectModels } from './models.js?model-discovery=2&anthropic-direct=1';
 import { buildReasoningRequest, isMandatoryReasoningError, isReasoningControlError, normalizeReasoningMode, plannerModelRejectsTemperature, plannerOutputTokenBudget, reasoningFallbackPayload, resolveReasoningMode } from './reasoning-policy.js?v=0.14.35&gemini4=1';
 import { readContinuityBridge, waitForContinuityBridge } from './continuity.js?v=0.14.22';
 import { isPlannerTimeoutError, plannerRetryDelay, shouldRetryPlannerError } from './retry-policy.js?v=0.13.9';
@@ -44,7 +44,7 @@ import { DEFAULT_ROUTINE_INPUT, DEFAULT_REVIEW_INPUT, normalizeInputBudget, plan
 import { relevantActors } from './evidence-selection.js?v=0.13.9';
 import { completionText } from './completion-response.js?v=0.14.22';
 import { sampleDirectorSignals } from './director-sampling.js?v=0.13.9';
-import { customOutputPayload, detachedPlannerFailure, isUnsupportedStructuredOutputError, negotiateOutputModes, plannerMessages, plannerOutputModes, plannerBudgetEnvelope, plannerPrompt, PLANNER_OUTPUT_MODE, stripStructuredOutputControls } from './output-negotiation.js?v=0.14.22&concise-prompts=1&horizon-links=3&portable-frame=1&prose-reading=1';
+import { customOutputPayload, detachedPlannerFailure, isUnsupportedStructuredOutputError, negotiateOutputModes, plannerMessages, plannerOutputModes, plannerBudgetEnvelope, plannerPrompt, PLANNER_OUTPUT_MODE, stripStructuredOutputControls } from './output-negotiation.js?v=0.20.20&anthropic-direct=1&concise-prompts=1&horizon-links=3&portable-frame=1&prose-reading=1';
 import { clearPlannerRecoveryRepair, clearPlannerFailed, clearPlannerPending, markPlannerFailed, markPlannerPending, plannerFailedForSnapshot, plannerWasInterrupted, waitForPlannerHandoff } from './planner-lifecycle.js?v=0.13.10';
 import { exceedsAppendAllowance, mergePlannerIntents, normalizePlannerIntent } from './planner-coalescer.js?v=0.13.9';
 import { hasUsableCausalContext } from './causal-context.js?v=0.14.22';
@@ -67,7 +67,10 @@ import { createFutureHost, serializeActivePlanner } from './future-host.js?v=0.2
 const activatedStoryContext = new ActivatedStoryContext();
 
 const EXTENSION_ID = 'living-world-guide';
-const RUNTIME_VERSION = '0.20.19';
+const RUNTIME_VERSION = '0.20.20';
+// Sent to the Tale Fairy server plugin, which speaks the Anthropic Messages
+// format itself; SillyTavern has no matching chat completion source.
+const ANTHROPIC_SOURCE = 'tale-fairy-anthropic';
 const PLANNER_SERVER_BASE = '/api/plugins/tale-fairy';
 const PLANNER_BACKEND_PATHS = new Set([
     '/api/backends/chat-completions/generate',
@@ -78,8 +81,15 @@ const PLANNER_BACKEND_PATHS = new Set([
 const PROMPT_KEY = `${EXTENSION_ID}_context`;
 const DIRECT_CUSTOM_CHOICE = '__direct_custom__';
 const DIRECT_OPENROUTER_CHOICE = '__direct_openrouter__';
+const DIRECT_ANTHROPIC_CHOICE = '__direct_anthropic__';
+const DIRECT_SOURCES = Object.freeze(['direct', 'openrouter', 'anthropic']);
+const DIRECT_SOURCE_BY_CHOICE = Object.freeze({
+    [DIRECT_CUSTOM_CHOICE]: 'direct',
+    [DIRECT_OPENROUTER_CHOICE]: 'openrouter',
+    [DIRECT_ANTHROPIC_CHOICE]: 'anthropic',
+});
 const INJECTION_POSITIONS = new Set(['before-main', 'after-main', 'before-character-definitions', 'after-character-definitions', 'before-example-messages', 'after-example-messages', 'before-an', 'after-an', 'before-chat-history', 'after-chat-history', 'before-jailbreak', 'after-jailbreak', 'at-depth']);
-const DEFAULT_SETTINGS = { enabled: true, automaticPlanning: true, earlyReviews: false, writerContextTokens: 2400, setupOutputTokens: 1400, reviewOutputTokens: 900, futureCardTokens: 150, futureEnabled: true, futureInterval: 40, futureCanon: true, futureCapacity: 6, plannerContextTokens: 32768, mode: 'balanced', analysisProfileId: '', analysisSource: 'active', analysisProvider: 'custom', analysisModel: '', analysisUrl: '', analysisSecretId: '', analysisReasoningMode: 'low', analysisTemperature: 1, directSettingsMigrated: false, directCustomModel: '', directCustomUrl: '', directCustomSecretId: '', directOpenRouterModel: '', directOpenRouterUrl: '', directOpenRouterSecretId: '', injectionPosition: 'at-depth', injectionDepth: 1, injectionRole: DEFAULT_INJECTION_ROLE, includeWorldInfo: false, showDirectorNotes: false, recentContextTokens: 6000, messageTokenLimit: 700, maxPromptTokens: 10000, continuityIntegration: true, summaryContextTokens: 1000, fullReviewInterval: DEFAULT_REFRESH_INTERVAL, contextSettingsVersion: 16 };
+const DEFAULT_SETTINGS = { enabled: true, automaticPlanning: true, earlyReviews: false, writerContextTokens: 2400, setupOutputTokens: 1400, reviewOutputTokens: 900, futureCardTokens: 150, futureEnabled: true, futureInterval: 40, futureCanon: true, futureCapacity: 6, plannerContextTokens: 32768, mode: 'balanced', analysisProfileId: '', analysisSource: 'active', analysisProvider: 'custom', analysisModel: '', analysisUrl: '', analysisSecretId: '', analysisReasoningMode: 'low', analysisTemperature: 1, directSettingsMigrated: false, directCustomModel: '', directCustomUrl: '', directCustomSecretId: '', directOpenRouterModel: '', directOpenRouterUrl: '', directOpenRouterSecretId: '', directAnthropicModel: '', directAnthropicUrl: '', directAnthropicSecretId: '', injectionPosition: 'at-depth', injectionDepth: 1, injectionRole: DEFAULT_INJECTION_ROLE, includeWorldInfo: false, showDirectorNotes: false, recentContextTokens: 6000, messageTokenLimit: 700, maxPromptTokens: 10000, continuityIntegration: true, summaryContextTokens: 1000, fullReviewInterval: DEFAULT_REFRESH_INTERVAL, contextSettingsVersion: 16 };
 let settings = null;
 let analysisPromise = null;
 let campaignSession = null;
@@ -122,6 +132,7 @@ const plannerOutputModeCache = new Map();
 const detachedPlannerJobIds = new Map();
 const plannerNativeFetch = globalThis.fetch?.taleFairyNativeFetch || globalThis.fetch.bind(globalThis);
 let detachedPlannerEnabled = false;
+let detachedAnthropicEnabled = false;
 let detachedCampaignEnabled = false;
 let detachedFutureEnabled = false;
 let detachedPlannerRecovering = false;
@@ -511,6 +522,7 @@ async function initializeDetachedPlanner() {
     try {
         const health = await plannerServerApi('/health');
         detachedPlannerEnabled = health?.detachedPlanner === true;
+        detachedAnthropicEnabled = health?.anthropicDirect === 1;
         detachedCampaignEnabled = health?.campaignJobs === 1;
         detachedFutureEnabled = health?.futureJobs === 1;
         storageMaintenanceAvailable = health?.storageMaintenance === 1;
@@ -522,6 +534,7 @@ async function initializeDetachedPlanner() {
         if (!detachedCampaignEnabled) console.warn(`[${EXTENSION_ID}] Pending campaign recovery requires the updated server plugin; restart SillyTavern after updating Tale Fairy.`);
     } catch (error) {
         detachedPlannerEnabled = false;
+        detachedAnthropicEnabled = false;
         storageMigrationState = { status: 'unavailable', error: 'Server plugin could not be reached; no bulk conversion was started.' };
         renderStorageMigration();
         console.warn(`[${EXTENSION_ID}] Browser-independent planner is unavailable; restart SillyTavern after updating Tale Fairy.`, error);
@@ -551,18 +564,19 @@ async function buildTokenBudgetedAnalysisPrompt(messages, state, note, bootstrap
 function analysisConnectionChoice(s = getSettings()) {
     if (s.analysisSource === 'profile') return String(s.analysisProfileId || '');
     if (s.analysisSource === 'openrouter') return DIRECT_OPENROUTER_CHOICE;
+    if (s.analysisSource === 'anthropic') return DIRECT_ANTHROPIC_CHOICE;
     if (s.analysisSource === 'direct') return DIRECT_CUSTOM_CHOICE;
     return '';
 }
 
 function directSettingKeys(source) {
-    return source === 'openrouter'
-        ? { model: 'directOpenRouterModel', url: 'directOpenRouterUrl', secret: 'directOpenRouterSecretId' }
-        : { model: 'directCustomModel', url: 'directCustomUrl', secret: 'directCustomSecretId' };
+    if (source === 'openrouter') return { model: 'directOpenRouterModel', url: 'directOpenRouterUrl', secret: 'directOpenRouterSecretId' };
+    if (source === 'anthropic') return { model: 'directAnthropicModel', url: 'directAnthropicUrl', secret: 'directAnthropicSecretId' };
+    return { model: 'directCustomModel', url: 'directCustomUrl', secret: 'directCustomSecretId' };
 }
 
 function rememberDirectSettings(s, source = s.analysisSource) {
-    if (source !== 'direct' && source !== 'openrouter') return;
+    if (!DIRECT_SOURCES.includes(source)) return;
     const keys = directSettingKeys(source);
     s[keys.model] = s.analysisModel;
     s[keys.url] = s.analysisUrl;
@@ -579,11 +593,19 @@ function restoreDirectSettings(s, source) {
 function applyAnalysisConnectionChoice(value, s = getSettings()) {
     const choice = String(value || '');
     rememberDirectSettings(s);
-    if (choice === DIRECT_CUSTOM_CHOICE || choice === DIRECT_OPENROUTER_CHOICE) {
-        s.analysisSource = choice === DIRECT_OPENROUTER_CHOICE ? 'openrouter' : 'direct';
-        s.analysisProvider = choice === DIRECT_OPENROUTER_CHOICE ? 'openrouter' : 'custom';
+    const source = DIRECT_SOURCE_BY_CHOICE[choice];
+    if (source) {
+        // A first switch to Anthropic usually targets the same proxy as the
+        // OpenAI-compatible entry, so start from it instead of a blank form.
+        if (source === 'anthropic' && !s.directAnthropicUrl && !s.directAnthropicModel && !s.directAnthropicSecretId) {
+            s.directAnthropicUrl = s.directCustomUrl;
+            s.directAnthropicModel = s.directCustomModel;
+            s.directAnthropicSecretId = s.directCustomSecretId;
+        }
+        s.analysisSource = source;
+        s.analysisProvider = source === 'direct' ? 'custom' : source;
         s.analysisProfileId = '';
-        restoreDirectSettings(s, s.analysisSource);
+        restoreDirectSettings(s, source);
         return;
     }
     if (choice) {
@@ -600,7 +622,7 @@ function refreshConnectionProfiles(root = document.querySelector(`#${EXTENSION_I
     if (!select) return;
     select.querySelectorAll('option[data-profile]').forEach(option => option.remove());
     const selected = analysisConnectionChoice();
-    let selectedFound = !selected || selected === DIRECT_CUSTOM_CHOICE || selected === DIRECT_OPENROUTER_CHOICE;
+    let selectedFound = !selected || Boolean(DIRECT_SOURCE_BY_CHOICE[selected]);
     try {
         for (const profile of ConnectionManagerRequestService.getSupportedProfiles?.() || []) {
             const option = document.createElement('option');
@@ -644,7 +666,8 @@ function renderDirectModelOptions(root = document.querySelector(`#${EXTENSION_ID
     if (!select) return;
 
     const s = getSettings();
-    const direct = s.analysisSource === 'direct' || s.analysisSource === 'openrouter';
+    // Module-level constants are unavailable to sliced controller harnesses.
+    const direct = s.analysisSource === 'direct' || s.analysisSource === 'openrouter' || s.analysisSource === 'anthropic';
     const key = directModelCacheKey(s);
     const models = directModelCache.get(key) || [];
     const discovery = directModelDiscovery.get(key);
@@ -680,7 +703,7 @@ function renderDirectModelOptions(root = document.querySelector(`#${EXTENSION_ID
 async function fetchDirectModels(root = document.querySelector(`#${EXTENSION_ID}-settings`)) {
     const s = { ...getSettings() }; // Freeze request identity across connection/key edits.
     const openRouter = s.analysisSource === 'openrouter';
-    if (!openRouter && s.analysisSource !== 'direct') return;
+    if (!openRouter && s.analysisSource !== 'direct' && s.analysisSource !== 'anthropic') return;
 
     const url = String(s.analysisUrl || (openRouter ? 'https://openrouter.ai/api/v1' : '')).trim();
     const key = directModelCacheKey(s);
@@ -2052,8 +2075,8 @@ function analysisModelOptions() {
         if (!s.analysisProfileId) throw new Error('Tale Fairy connection profile is not selected.');
         return { profileId: s.analysisProfileId };
     }
-    if (s.analysisSource === 'openrouter' || s.analysisSource === 'direct') {
-        const provider = s.analysisSource === 'openrouter' ? 'openrouter' : 'custom';
+    if (s.analysisSource === 'openrouter' || s.analysisSource === 'direct' || s.analysisSource === 'anthropic') {
+        const provider = s.analysisSource === 'direct' ? 'custom' : s.analysisSource;
         const url = String(s.analysisUrl || (provider === 'openrouter' ? 'https://openrouter.ai/api/v1' : '')).trim();
         const model = String(s.analysisModel || '').trim();
         if (!url) throw new Error('Tale Fairy direct planner API URL is not configured.');
@@ -3101,6 +3124,14 @@ async function requestAnalysisOnce(prompt, externalSignal, detachedMeta = null, 
             const modePayload = model.provider === 'custom' ? customOutputPayload(reasoningPayload, mode) : reasoningPayload;
             const body = { chat_completion_source: model.provider, model: model.model, messages: plannerMessages(systemPrompt, prompt, schema, mode), max_tokens: outputBudget(reasoningPayload.reasoning_effort || reasoningBudgetMode, mode), stream: false, ...plannerTemperaturePayload(temperature, samplingEnabled), ...modePayload, ...(mode === PLANNER_OUTPUT_MODE.JSON_SCHEMA ? { json_schema: schema } : {}), ...(model.provider === 'openrouter' ? { api_url: model.url.replace(/\/$/, '') } : { custom_url: model.url.replace(/\/$/, '') }), ...detachedMarker };
             if (model.secretId) body.secret_id = model.secretId;
+            if (model.provider === 'anthropic') {
+                // Only the Tale Fairy server plugin speaks this format. Never
+                // let the request reach SillyTavern's own chat backends.
+                if (!detachedAnthropicEnabled) throw new Error('The Anthropic planner connection requires the Tale Fairy server plugin. Restart SillyTavern after updating Tale Fairy.');
+                if (!detachedMarker._taleFairyPlanner) throw new Error('The Anthropic planner connection could not start a server planning job. Try again or select another planner connection.');
+                delete body.json_schema;
+                body.secret_slot = SECRET_KEYS.CUSTOM;
+            }
             requestSpec.onProgress?.('Waiting for planner response · no live token updates');
             const response = await fetch('/api/backends/chat-completions/generate', { method: 'POST', headers: currentContext().getRequestHeaders?.() || getRequestHeaders?.() || { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: controller.signal });
             controller.signal.throwIfAborted();
@@ -4166,7 +4197,7 @@ function refreshControls(root = document.querySelector(`#${EXTENSION_ID}-setting
     const s = getSettings();
     root.querySelector('[data-setting="pacing"]').value = loadState(currentContext().chatMetadata).pacing.mode;
     const source = s.analysisSource;
-    const direct = source === 'direct' || source === 'openrouter';
+    const direct = source === 'direct' || source === 'openrouter' || source === 'anthropic';
     root.querySelector('[data-setting="enabled"]').checked = Boolean(s.enabled);
     root.querySelector('[data-setting="temperature-slider"]').value = s.analysisTemperature;
     root.querySelector('[data-setting="temperature"]').value = s.analysisTemperature;
@@ -4215,7 +4246,8 @@ function refreshControls(root = document.querySelector(`#${EXTENSION_ID}-setting
     root.querySelector('[data-setting="injection-role"]').value = s.injectionRole;
     root.querySelector('[data-placement-depth]').hidden = s.injectionPosition !== 'at-depth';
     const directTitle = root.querySelector('[data-role="direct-title"]');
-    if (directTitle) directTitle.textContent = source === 'openrouter' ? 'Direct OpenRouter planner API' : 'Direct OpenAI-compatible / proxy API';
+    if (directTitle) directTitle.textContent = source === 'openrouter' ? 'Direct OpenRouter planner API'
+        : source === 'anthropic' ? 'Direct Anthropic (Claude-format) planner API' : 'Direct OpenAI-compatible / proxy API';
     const saved = Boolean(s.analysisSecretId) && Object.values(secret_state || {}).some(list => Array.isArray(list) && list.some(item => item?.id === s.analysisSecretId));
     const keyStatus = root.querySelector('[data-role="key-status"]');
     if (keyStatus) keyStatus.textContent = saved ? 'A password/key is saved in SillyTavern.'

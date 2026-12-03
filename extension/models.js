@@ -39,6 +39,27 @@ export async function discoverDirectModels({ source, url, secretId, headers, fet
     }
     const openRouter = source === 'openrouter';
     const publicOpenRouter = openRouter && url.replace(/\/+$/, '') === 'https://openrouter.ai/api/v1';
+    if (source === 'anthropic') {
+        // Anthropic catalogs live at /v1/messages' sibling /v1/models, which
+        // SillyTavern's OpenAI status route cannot reach. The server plugin
+        // lists them with the saved key and returns only public model ids.
+        const response = await fetchImpl('/api/plugins/tale-fairy/planner-models', {
+            method: 'POST', headers, cache: 'no-cache',
+            body: JSON.stringify({ provider: 'anthropic', url, secret_id: secretId || undefined }),
+            signal: AbortSignal.timeout(15000),
+        });
+        const payload = await response.json().catch(() => null);
+        const detail = payload?.error?.message || (typeof payload?.error === 'string' ? payload.error : '');
+        if (!response.ok || payload?.error) {
+            throw new Error(detail || (response.status === 404
+                ? 'Anthropic model lists require the Tale Fairy server plugin. Restart SillyTavern after updating Tale Fairy.'
+                : `HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ''}`));
+        }
+        if (!payload) throw new Error('The model endpoint returned an invalid JSON response.');
+        const models = normalizeModelListResponse(payload);
+        if (!models.length) throw new Error('The endpoint returned no models.');
+        return models;
+    }
     try {
         return await request('/api/backends/chat-completions/status', {
             method: 'POST', headers, cache: 'no-cache',

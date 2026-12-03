@@ -1,9 +1,14 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createStorageMigrationManager, publicStorageMigration } from './storage-migration.js';
+import { ANTHROPIC_SOURCE, anthropicErrorText, anthropicHeaders, anthropicMessagesUrl, anthropicModelsUrl, anthropicRequestBody,
+    isAnthropicStreamEvent, normalizeAnthropicModels, openAICompatibleCompletion, readAnthropicMessage } from './anthropic.js';
 
 const PLUGIN = 'tale-fairy';
-const VERSION = '0.20.19';
+const VERSION = '0.20.20';
+const SECRETS_FILE = 'secrets.json';
 const storageMigration = createStorageMigrationManager();
 const jobs = new Map();
 const MAX_FINISHED_JOBS = 40;
@@ -24,6 +29,41 @@ export const info = {
 
 function belongsTo(req, job) {
     return Boolean(job && job.userRoot === req.user.directories.root);
+}
+
+// Mirror SillyTavern's own secrets.json selection without importing server
+// internals, so the key never reaches the browser or a log line. A saved Tale
+// Fairy secret id wins; otherwise the active entry of the named slot is used.
+function readPlannerSecret(req, id, slot) {
+    try {
+        const file = path.join(req.user?.directories?.root || '', SECRETS_FILE);
+        if (!fs.existsSync(file)) return '';
+        const secrets = JSON.parse(fs.readFileSync(file, 'utf8'));
+        const lists = Object.values(secrets || {}).filter(Array.isArray);
+        if (id) {
+            for (const list of lists) {
+                const named = list.find(entry => entry?.id === id && typeof entry.value === 'string');
+                if (named) return named.value;
+            }
+        }
+        const selected = Array.isArray(secrets?.[slot])
+            ? secrets[slot].find(entry => entry?.active) || secrets[slot].at(-1)
+            : null;
+        return typeof selected?.value === 'string' ? selected.value : '';
+    } catch {
+        return '';
+    }
+}
+
+function anthropicTransport(req, request) {
+    const url = anthropicMessagesUrl(request.custom_url);
+    if (!String(request.model || '').trim()) throw Object.assign(new Error('Anthropic planner model is not configured.'), { status: 400 });
+    const key = readPlannerSecret(req, request.secret_id, request.secret_slot);
+    // A keyless endpoint is valid only when nothing was saved for it.
+    if (!key && request.secret_id) {
+        throw Object.assign(new Error('The saved Tale Fairy planner key could not be found in SillyTavern. Save it again in the Tale Fairy settings.'), { status: 400 });
+    }
+    return { url, key };
 }
 
 function publicJob(job) {
@@ -135,6 +175,10 @@ function completionText(payload) {
 }
 
 function streamCompletionText(payload) {
+    // Anthropic events index content blocks, not choices: thinking is block 0
+    // and the visible text often follows as block 1.
+    if (payload?.type === 'content_block_delta' && payload?.delta?.type === 'text_delta') return typeof payload.delta.text === 'string' ? payload.delta.text : '';
+    if (payload?.type === 'content_block_start' && payload?.content_block?.type === 'text') return typeof payload.content_block.text === 'string' ? payload.content_block.text : '';
     if (payload?.index != null && payload.index !== 0) return '';
     if (payload?.type === 'text-delta') return typeof payload.text === 'string' ? payload.text : '';
     if (isReasoningBlock(payload)) return '';
@@ -161,7 +205,7 @@ function completionIsTruncated(payload) {
         const value = queue.shift();
         if (!isRecord(value) || seen.has(value)) continue;
         seen.add(value);
-        const reason = String(value.finish_reason || value.finishReason || value.stop_reason || '').toLowerCase();
+        const reason = String(value.finish_reason || value.finishReason || value.stop_reason || value.delta?.stop_reason || '').toLowerCase();
         if (['length', 'max_tokens', 'max_output_tokens'].includes(reason)
             || value.status === 'incomplete' || value.incomplete_details) return true;
         for (const key of ['data', 'response', 'result', 'choices', 'candidates']) {
@@ -198,9 +242,11 @@ async function readEventStream(upstream, job, touchTimeout) {
         try { payload = JSON.parse(data); }
         catch { return; }
         if (payload?.error) throw new Error(payload.error?.message || String(payload.error));
-        if (payload?.index != null && payload.index !== 0) return;
+        const anthropicEvent = isAnthropicStreamEvent(payload);
+        if (anthropicEvent) sawSdkEvent = true;
+        if (payload?.index != null && !anthropicEvent && payload.index !== 0) return;
         if (['text-start', 'text-delta', 'text-end', 'reasoning-start', 'reasoning-delta', 'reasoning-end', 'finish'].includes(payload?.type)) sawSdkEvent = true;
-        if (payload?.type === 'finish') sdkFinished = true;
+        if (payload?.type === 'finish' || payload?.type === 'message_stop') sdkFinished = true;
         if (payload?.type === 'abort') throw new Error('Planner stream was aborted.');
         const choice = payload?.choices?.[0];
         const finishReason = String(choice?.finish_reason || payload?.finish_reason || '').toLowerCase();
@@ -208,6 +254,7 @@ async function readEventStream(upstream, job, touchTimeout) {
         const reasoning = Boolean(choice?.delta?.reasoning_content || choice?.delta?.reasoning)
             || (payload?.type === 'reasoning-delta' && Boolean(payload.text))
             || isReasoningBlock(payload)
+            || isReasoningBlock(payload?.delta)
             || (Array.isArray(payload?.response?.output) && payload.response.output.some(isReasoningBlock));
         sawReasoning ||= reasoning;
         exhaustedOutputBudget ||= completionIsTruncated(payload) || ['length', 'max_tokens', 'max_output_tokens'].includes(finishReason)
@@ -259,6 +306,66 @@ async function readResponseBytes(upstream, job, touchTimeout, trackOutput = true
     return Buffer.concat(chunks, size);
 }
 
+function sendCompletion(res, job, status, contentType, bytes) {
+    if (!res.destroyed && !res.headersSent) {
+        res.status(status);
+        res.setHeader('Content-Type', contentType);
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('X-Tale-Fairy-Job-Id', job.id);
+        res.setHeader('Access-Control-Expose-Headers', 'X-Tale-Fairy-Job-Id');
+    }
+    if (!res.destroyed && !res.writableEnded) res.end(bytes);
+}
+
+// Anthropic Messages transport. The reply is normalized to the OpenAI-style
+// completion the browser and job recovery already read.
+async function collectAnthropic(job, res, touchTimeout) {
+    const body = anthropicRequestBody(job.request);
+    const upstream = await job.fetchImpl(job.anthropic.url, {
+        method: 'POST',
+        headers: anthropicHeaders(job.anthropic.key),
+        body: JSON.stringify(body),
+        signal: job.controller.signal,
+    });
+    job.controller.signal.throwIfAborted();
+    const contentType = upstream.headers.get('content-type') || 'application/json';
+    if (!upstream.ok) {
+        const bytes = await readResponseBytes(upstream, job, touchTimeout, false);
+        throw Object.assign(new Error(`Planner backend returned HTTP ${upstream.status}: ${anthropicErrorText(bytes.toString('utf8'))}`), { status: upstream.status });
+    }
+
+    let bytes;
+    if (/text\/event-stream/i.test(contentType)) {
+        const streamed = await readEventStream(upstream, job, touchTimeout);
+        job.controller.signal.throwIfAborted();
+        job.text = streamed.text;
+        if (!job.text && streamed.fallbackRaw.trim()) {
+            const message = readAnthropicMessage(JSON.parse(streamed.fallbackRaw));
+            if (message.finishReason === 'length') throw new Error('Planner returned a truncated response.');
+            job.text = message.text;
+        }
+        if (!job.text && streamed.exhaustedOutputBudget) throw new Error('Planner exhausted its output budget before producing final content.');
+        if (streamed.exhaustedOutputBudget) throw new Error('Planner returned a truncated response.');
+        if (!job.text && streamed.sawReasoning) throw new Error('Planner stream produced reasoning but completed without final content.');
+        if (!job.text) throw new Error('Planner stream completed without final content.');
+        job.status = 'complete';
+        bytes = jsonCompletionResponse(job.text);
+    } else {
+        const raw = (await readResponseBytes(upstream, job, touchTimeout)).toString('utf8');
+        job.controller.signal.throwIfAborted();
+        let payload;
+        try { payload = raw ? JSON.parse(raw) : {}; }
+        catch { throw new Error('Planner backend returned a non-JSON response.'); }
+        const message = readAnthropicMessage(payload);
+        if (message.finishReason === 'length') throw new Error('Planner returned a truncated response.');
+        if (!message.text) throw new Error('Planner completed without final content.');
+        job.text = message.text;
+        job.status = 'complete';
+        bytes = Buffer.from(JSON.stringify(openAICompatibleCompletion(message)));
+    }
+    sendCompletion(res, job, upstream.status, 'application/json; charset=utf-8', bytes);
+}
+
 function trimJobs() {
     const finished = [...jobs.values()]
         .filter(job => ['complete', 'error', 'cancelled'].includes(job.status))
@@ -306,6 +413,7 @@ async function runAttempt(job, res) {
 async function collectAttempt(job, res, touchTimeout) {
     job.receivedBytes = 0;
     job.text = '';
+    if (job.anthropic) return collectAnthropic(job, res, touchTimeout);
     const upstream = await job.fetchImpl(job.backendUrl, {
         method: 'POST',
         headers: job.backendHeaders,
@@ -379,7 +487,7 @@ function transientFailure(error, job) {
     if (/\b(?:400|401|403|404|422)\b|unauthori[sz]ed|invalid (?:api )?key|invalid model/iu.test(error.message)) return false;
     // Some host backends report upstream transport failure as HTTP 200.
     if (error.message === 'true') return true;
-    return [408, 429, 500, 502, 503, 504].includes(Number(error.status))
+    return [408, 429, 500, 502, 503, 504, 529].includes(Number(error.status))
         || error.name === 'TypeError' && /fetch failed|network|terminated/i.test(error.message)
         || /connection (?:closed|reset)|socket hang up|failed to fetch|network error|bad gateway|temporarily unavailable/iu.test(error.message)
         || ['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EAI_AGAIN'].includes(error.cause?.code || error.code);
@@ -413,6 +521,7 @@ async function run(job, res) {
         job.completedAt = new Date().toISOString();
         job.request = null;
         job.backendHeaders = null;
+        job.anthropic = null;
         trimJobs();
     }
 }
@@ -425,7 +534,37 @@ function sendError(res, error) {
 
 export async function init(router, { fetchImpl = fetch, retryDelays = [15000, 60000], requestTimeoutMs = REQUEST_TIMEOUT_MS, maxNetworkAttempts = Infinity } = {}) {
     router.get('/health', (_req, res) => {
-        res.json({ ok: true, plugin: PLUGIN, version: VERSION, detachedPlanner: true, campaignJobs: 1, futureJobs: 1, storageMigration: 1, storageMaintenance: 1 });
+        res.json({ ok: true, plugin: PLUGIN, version: VERSION, detachedPlanner: true, campaignJobs: 1, futureJobs: 1, storageMigration: 1, storageMaintenance: 1, anthropicDirect: 1 });
+    });
+
+    router.post('/planner-models', async (req, res) => {
+        try {
+            // Anthropic lists models at /v1/models, which SillyTavern's OpenAI
+            // status route cannot reach. The saved key stays on the server.
+            const body = req.body || {};
+            if (body.provider !== 'anthropic') throw Object.assign(new Error('Unsupported planner model catalog.'), { status: 400 });
+            const base = anthropicMessagesUrl(body.url);
+            const headers = { ...anthropicHeaders(readPlannerSecret(req, body.secret_id, body.secret_slot)), Accept: 'application/json' };
+            const catalog = new Map();
+            let afterId = '';
+            for (let page = 0; page < 10; page++) {
+                const pageUrl = new URL(anthropicModelsUrl(base));
+                pageUrl.searchParams.set('limit', '1000');
+                if (afterId) pageUrl.searchParams.set('after_id', afterId);
+                const upstream = await fetchImpl(pageUrl, { method: 'GET', headers, signal: AbortSignal.timeout(15000) });
+                const raw = await upstream.text();
+                if (!upstream.ok) throw Object.assign(new Error(`Model list request failed (HTTP ${upstream.status}): ${anthropicErrorText(raw)}`), { status: 502 });
+                let payload;
+                try { payload = JSON.parse(raw); } catch { throw Object.assign(new Error('The model endpoint returned an invalid JSON response.'), { status: 502 }); }
+                if (payload?.error) throw Object.assign(new Error(String(payload.error?.message || payload.error)), { status: 502 });
+                for (const model of normalizeAnthropicModels(payload)) catalog.set(model.id, model);
+                afterId = payload?.has_more && payload?.last_id ? String(payload.last_id) : '';
+                if (!afterId) break;
+            }
+            const models = [...catalog.values()].sort((a, b) => a.id.localeCompare(b.id));
+            if (!models.length) throw Object.assign(new Error('The endpoint returned no models.'), { status: 502 });
+            res.json({ ok: true, models });
+        } catch (error) { sendError(res, error); }
     });
 
     router.post('/storage-migration', (req, res) => {
@@ -453,8 +592,10 @@ export async function init(router, { fetchImpl = fetch, retryDelays = [15000, 60
             }
             delete request._taleFairyPlanner;
             const backendPath = String(req.body?.backendPath || '/api/backends/chat-completions/generate');
-            request.stream = backendPath === '/api/backends/chat-completions/generate';
-            const backend = internalBackend(req, backendPath);
+            const anthropic = request.chat_completion_source === ANTHROPIC_SOURCE;
+            request.stream = backendPath === '/api/backends/chat-completions/generate' || anthropic;
+            const backend = anthropic ? null : internalBackend(req, backendPath);
+            const transport = anthropic ? anthropicTransport(req, request) : null;
             let campaign;
             if (suppliedMeta.campaign) {
                 const saved = suppliedMeta.campaign;
@@ -501,8 +642,9 @@ export async function init(router, { fetchImpl = fetch, retryDelays = [15000, 60
                 runKey: meta.runKey,
                 meta,
                 request,
-                backendUrl: backend.url,
-                backendHeaders: backend.headers,
+                backendUrl: backend?.url,
+                backendHeaders: backend?.headers,
+                anthropic: transport,
                 fetchImpl,
                 retryDelays,
                 maxNetworkAttempts,
