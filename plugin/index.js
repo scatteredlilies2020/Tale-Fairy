@@ -3,14 +3,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createStorageMigrationManager, publicStorageMigration } from './storage-migration.js';
-import { ANTHROPIC_SOURCE, anthropicErrorText, anthropicHeaders, anthropicMessagesUrl, anthropicModelsUrl, anthropicRequestBody,
-    isAnthropicStreamEvent, normalizeAnthropicModels, openAICompatibleCompletion, readAnthropicMessage } from './anthropic.js';
+import { anthropicErrorText, anthropicHeaders, anthropicMessagesUrl, anthropicModelsUrl, anthropicRequestBody,
+    isAnthropicStreamEvent, isMissingRoute, normalizeAnthropicModels, openAICompatibleCompletion, readAnthropicMessage } from './anthropic.js';
 
 const PLUGIN = 'tale-fairy';
-const VERSION = '0.20.20';
+const VERSION = '0.20.21';
 const SECRETS_FILE = 'secrets.json';
 const storageMigration = createStorageMigrationManager();
 const jobs = new Map();
+// Which wire format last answered for a user's direct endpoint. Keyed by user
+// root and URL so one user's proxy never biases another's connection.
+const endpointFormats = new Map();
 const MAX_FINISHED_JOBS = 40;
 const MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 2 * 60 * 1000;
@@ -46,24 +49,28 @@ function readPlannerSecret(req, id, slot) {
                 if (named) return named.value;
             }
         }
-        const selected = Array.isArray(secrets?.[slot])
-            ? secrets[slot].find(entry => entry?.active) || secrets[slot].at(-1)
-            : null;
-        return typeof selected?.value === 'string' ? selected.value : '';
+        // Without a slot name, only SillyTavern's custom-endpoint key qualifies.
+        const names = slot ? [slot] : Object.keys(secrets || {}).filter(key => /custom/iu.test(key));
+        for (const name of names) {
+            const entries = Array.isArray(secrets?.[name]) ? secrets[name] : [];
+            const selected = entries.find(entry => entry?.active) || entries.at(-1);
+            if (typeof selected?.value === 'string') return selected.value;
+        }
+        return '';
     } catch {
         return '';
     }
 }
 
-function anthropicTransport(req, request) {
-    const url = anthropicMessagesUrl(request.custom_url);
-    if (!String(request.model || '').trim()) throw Object.assign(new Error('Anthropic planner model is not configured.'), { status: 400 });
-    const key = readPlannerSecret(req, request.secret_id, request.secret_slot);
-    // A keyless endpoint is valid only when nothing was saved for it.
-    if (!key && request.secret_id) {
-        throw Object.assign(new Error('The saved Tale Fairy planner key could not be found in SillyTavern. Save it again in the Tale Fairy settings.'), { status: 400 });
-    }
-    return { url, key };
+function endpointFormatKey(userRoot, url) {
+    return `${userRoot}\n${String(url || '').trim().replace(/\/+$/, '')}`;
+}
+
+// A direct custom endpoint may speak either wire format. Resolve the key once
+// so a fallback to Anthropic Messages can be sent from the same job.
+function directEndpoint(req, request, backendPath) {
+    if (backendPath !== '/api/backends/chat-completions/generate' || request.chat_completion_source !== 'custom' || !String(request.custom_url || '').trim()) return null;
+    return { key: readPlannerSecret(req, request.secret_id, request.secret_slot) };
 }
 
 function publicJob(job) {
@@ -319,11 +326,16 @@ function sendCompletion(res, job, status, contentType, bytes) {
 
 // Anthropic Messages transport. The reply is normalized to the OpenAI-style
 // completion the browser and job recovery already read.
-async function collectAnthropic(job, res, touchTimeout) {
+async function collectAnthropic(job, res, touchTimeout, url) {
+    // Prompt-only and json_object modes carry their schema in the prompt; a
+    // native json_schema request has no instruction text to convert.
+    if (job.request.json_schema) {
+        throw Object.assign(new Error('json_schema structured output is unsupported by Anthropic-format endpoints; retry without it.'), { code: 'TF_UNSUPPORTED_OUTPUT' });
+    }
     const body = anthropicRequestBody(job.request);
-    const upstream = await job.fetchImpl(job.anthropic.url, {
+    const upstream = await job.fetchImpl(url, {
         method: 'POST',
-        headers: anthropicHeaders(job.anthropic.key),
+        headers: anthropicHeaders(job.endpoint.key),
         body: JSON.stringify(body),
         signal: job.controller.signal,
     });
@@ -411,9 +423,34 @@ async function runAttempt(job, res) {
 }
 
 async function collectAttempt(job, res, touchTimeout) {
+    return job.endpoint ? collectDirect(job, res, touchTimeout) : collectHosted(job, res, touchTimeout);
+}
+
+// One direct request, in the wire format this endpoint last accepted. A
+// missing-route reply switches formats inside the same job, so the planner's
+// reserved attempt never fails merely for speaking the other dialect.
+async function collectDirect(job, res, touchTimeout) {
+    const cacheKey = endpointFormatKey(job.userRoot, job.request.custom_url);
+    const formats = endpointFormats.get(cacheKey) === 'anthropic' ? ['anthropic', 'hosted'] : ['hosted', 'anthropic'];
+    for (const [index, format] of formats.entries()) {
+        job.receivedBytes = 0;
+        job.text = '';
+        try {
+            if (format === 'anthropic') await collectAnthropic(job, res, touchTimeout, anthropicMessagesUrl(job.request.custom_url));
+            else await collectHosted(job, res, touchTimeout);
+        } catch (error) {
+            if (job.controller.signal.aborted || index === formats.length - 1 || !isMissingRoute(error)) throw error;
+            continue;
+        }
+        endpointFormats.set(cacheKey, format);
+        return;
+    }
+}
+
+// SillyTavern's own backend performs the request with the browser's settings.
+async function collectHosted(job, res, touchTimeout) {
     job.receivedBytes = 0;
     job.text = '';
-    if (job.anthropic) return collectAnthropic(job, res, touchTimeout);
     const upstream = await job.fetchImpl(job.backendUrl, {
         method: 'POST',
         headers: job.backendHeaders,
@@ -521,7 +558,7 @@ async function run(job, res) {
         job.completedAt = new Date().toISOString();
         job.request = null;
         job.backendHeaders = null;
-        job.anthropic = null;
+        job.endpoint = null;
         trimJobs();
     }
 }
@@ -534,7 +571,7 @@ function sendError(res, error) {
 
 export async function init(router, { fetchImpl = fetch, retryDelays = [15000, 60000], requestTimeoutMs = REQUEST_TIMEOUT_MS, maxNetworkAttempts = Infinity } = {}) {
     router.get('/health', (_req, res) => {
-        res.json({ ok: true, plugin: PLUGIN, version: VERSION, detachedPlanner: true, campaignJobs: 1, futureJobs: 1, storageMigration: 1, storageMaintenance: 1, anthropicDirect: 1 });
+        res.json({ ok: true, plugin: PLUGIN, version: VERSION, detachedPlanner: true, campaignJobs: 1, futureJobs: 1, storageMigration: 1, storageMaintenance: 1 });
     });
 
     router.post('/planner-models', async (req, res) => {
@@ -592,10 +629,8 @@ export async function init(router, { fetchImpl = fetch, retryDelays = [15000, 60
             }
             delete request._taleFairyPlanner;
             const backendPath = String(req.body?.backendPath || '/api/backends/chat-completions/generate');
-            const anthropic = request.chat_completion_source === ANTHROPIC_SOURCE;
-            request.stream = backendPath === '/api/backends/chat-completions/generate' || anthropic;
-            const backend = anthropic ? null : internalBackend(req, backendPath);
-            const transport = anthropic ? anthropicTransport(req, request) : null;
+            request.stream = backendPath === '/api/backends/chat-completions/generate';
+            const backend = internalBackend(req, backendPath);
             let campaign;
             if (suppliedMeta.campaign) {
                 const saved = suppliedMeta.campaign;
@@ -642,9 +677,9 @@ export async function init(router, { fetchImpl = fetch, retryDelays = [15000, 60
                 runKey: meta.runKey,
                 meta,
                 request,
-                backendUrl: backend?.url,
-                backendHeaders: backend?.headers,
-                anthropic: transport,
+                backendUrl: backend.url,
+                backendHeaders: backend.headers,
+                endpoint: directEndpoint(req, request, backendPath),
                 fetchImpl,
                 retryDelays,
                 maxNetworkAttempts,

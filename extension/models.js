@@ -39,27 +39,6 @@ export async function discoverDirectModels({ source, url, secretId, headers, fet
     }
     const openRouter = source === 'openrouter';
     const publicOpenRouter = openRouter && url.replace(/\/+$/, '') === 'https://openrouter.ai/api/v1';
-    if (source === 'anthropic') {
-        // Anthropic catalogs live at /v1/messages' sibling /v1/models, which
-        // SillyTavern's OpenAI status route cannot reach. The server plugin
-        // lists them with the saved key and returns only public model ids.
-        const response = await fetchImpl('/api/plugins/tale-fairy/planner-models', {
-            method: 'POST', headers, cache: 'no-cache',
-            body: JSON.stringify({ provider: 'anthropic', url, secret_id: secretId || undefined }),
-            signal: AbortSignal.timeout(15000),
-        });
-        const payload = await response.json().catch(() => null);
-        const detail = payload?.error?.message || (typeof payload?.error === 'string' ? payload.error : '');
-        if (!response.ok || payload?.error) {
-            throw new Error(detail || (response.status === 404
-                ? 'Anthropic model lists require the Tale Fairy server plugin. Restart SillyTavern after updating Tale Fairy.'
-                : `HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ''}`));
-        }
-        if (!payload) throw new Error('The model endpoint returned an invalid JSON response.');
-        const models = normalizeModelListResponse(payload);
-        if (!models.length) throw new Error('The endpoint returned no models.');
-        return models;
-    }
     try {
         return await request('/api/backends/chat-completions/status', {
             method: 'POST', headers, cache: 'no-cache',
@@ -69,6 +48,19 @@ export async function discoverDirectModels({ source, url, secretId, headers, fet
                 secret_id: secretId || undefined, ...(publicOpenRouter ? { api_url: url } : { custom_url: url }) }),
         });
     } catch (backendError) {
+        // An Anthropic-format proxy has no OpenAI catalog route. Ask the Tale
+        // Fairy server plugin for /v1/models with the same saved key.
+        if (source !== 'openrouter' && /^\s*not found\s*$|\bHTTP 40[45]\b/iu.test(String(backendError?.message || ''))) {
+            try {
+                return await request('/api/plugins/tale-fairy/planner-models', {
+                    method: 'POST', headers, cache: 'no-cache',
+                    body: JSON.stringify({ provider: 'anthropic', url, secret_id: secretId || undefined }),
+                });
+            } catch (catalogError) {
+                // An older plugin answers 404; keep the original diagnosis then.
+                if (!/^HTTP 404|invalid JSON/i.test(catalogError.message)) throw catalogError;
+            }
+        }
         // Never redirect a custom endpoint's discovery to an unrelated catalog,
         // and never forward ST authentication headers or provider keys publicly.
         if (!publicOpenRouter) throw backendError;

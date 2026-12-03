@@ -71,22 +71,30 @@ test('preserves API errors and explains invalid JSON and failed public fallback'
     await assert.rejects(discoverDirectModels({ ...openRouter, fetchImpl: async () => response({}, 404) }), /HTTP 404.*Public OpenRouter catalog: HTTP 404/);
 });
 
-test('Anthropic endpoints list models through the Tale Fairy server plugin with the saved key', async () => {
-    const models = await discoverDirectModels({ source: 'anthropic', url: 'http://127.0.0.1:17777/cute/anthropic', secretId: 'planner-key',
-        headers: { 'Content-Type': 'application/json' }, fetchImpl: async (url, options) => {
+test('custom endpoints that only speak Anthropic fall back to the server plugin catalog', async () => {
+    // SillyTavern reports the proxy's missing OpenAI route with only its message.
+    for (const failure of [() => response({ error: { message: 'Not found' } }, 500), () => response({ error: 'Not found' }, 404)]) {
+        let calls = 0;
+        const models = await discoverDirectModels({ source: 'direct', url: 'http://127.0.0.1:17777/cute/anthropic', secretId: 'planner-key',
+            headers: { 'Content-Type': 'application/json' }, fetchImpl: async (url, options) => {
+            if (++calls === 1) return failure();
             assert.equal(url, '/api/plugins/tale-fairy/planner-models');
             assert.equal(options.method, 'POST');
             assert.deepEqual(JSON.parse(options.body), { provider: 'anthropic', url: 'http://127.0.0.1:17777/cute/anthropic', secret_id: 'planner-key' });
-            assert.ok(options.signal instanceof AbortSignal);
             return response({ ok: true, models: [{ id: 'claude-a', name: 'Claude A' }] });
         } });
-    assert.deepEqual(models, [{ id: 'claude-a', name: 'Claude A' }]);
+        assert.equal(calls, 2);
+        assert.deepEqual(models, [{ id: 'claude-a', name: 'Claude A' }]);
+    }
 });
 
-test('Anthropic model lists explain a missing server plugin and upstream errors', async () => {
-    const anthropic = { source: 'anthropic', url: 'http://127.0.0.1:17777/cute/anthropic', headers: {} };
-    await assert.rejects(discoverDirectModels({ ...anthropic, fetchImpl: async () => response({}, 404) }), /require the Tale Fairy server plugin/);
-    await assert.rejects(discoverDirectModels({ ...anthropic, fetchImpl: async () => response({ error: 'Not found' }, 404) }), /Not found/);
-    await assert.rejects(discoverDirectModels({ ...anthropic, fetchImpl: async () => response({ ok: true, models: [] }) }), /no models/);
-    await assert.rejects(discoverDirectModels({ ...anthropic, fetchImpl: async () => new Response('<html>') }), /no models|invalid JSON/);
+test('the catalog fallback keeps the most useful error and never hides behind other failures', async () => {
+    const direct = { source: 'direct', url: 'http://127.0.0.1:17777/cute/anthropic', secretId: 'planner-key', headers: {} };
+    // Older plugin: its route is missing, so the original diagnosis survives.
+    let calls = 0;
+    await assert.rejects(discoverDirectModels({ ...direct, fetchImpl: async () => (++calls === 1 ? response({ error: { message: 'Not found' } }, 500) : new Response('<html>Not Found</html>', { status: 404 })) }), /Not found/);
+    assert.equal(calls, 2);
+    // Present plugin, failing upstream: its specific reason wins.
+    await assert.rejects(discoverDirectModels({ ...direct, fetchImpl: async url => String(url).includes('/planner-models')
+        ? response({ error: 'Model list request failed (HTTP 401): invalid x-api-key' }, 502) : response({ error: { message: 'Not found' } }, 500) }), /invalid x-api-key/);
 });

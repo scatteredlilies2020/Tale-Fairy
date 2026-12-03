@@ -81,9 +81,9 @@ Add author instructions to steer the planning. Use **Guide now / Re-evaluate** t
 
 For planning that can finish after you close the browser, see [background planning setup](docs/server-planning.md#installation-and-limits).
 
-### Anthropic (Claude-format) planner endpoints
+### Direct endpoints that speak Anthropic
 
-**Analysis model** also offers **Direct Anthropic (Claude-format) endpoint** for proxies and gateways that speak the Anthropic Messages API rather than OpenAI chat completions. Enter the base URL (for example `http://127.0.0.1:17777/cute/anthropic`; `/v1/messages` is appended), save the key, and fetch or enter the model ID. Requests go through the Tale Fairy server plugin, so update the extension and plugin together and restart SillyTavern. The key stays on the server. Reasoning becomes an Anthropic thinking budget, and schema instructions travel in the prompt.
+**Direct API** accepts proxies and gateways in either OpenAI chat-completions or Anthropic Messages format, choosing the format automatically. Enter the base URL (for example `http://127.0.0.1:17777/cute/anthropic`) and save the key. When the endpoint answers that the OpenAI route is missing, the Tale Fairy server plugin resends the same request as Anthropic Messages to `<URL>/v1/messages` inside the same attempt, and keeps using that format for the URL. Update the extension and server plugin together and restart SillyTavern. The key stays on the server. Reasoning becomes an Anthropic thinking budget, and schema instructions travel in the prompt.
 
 ## Good to know
 

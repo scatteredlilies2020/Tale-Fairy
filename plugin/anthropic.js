@@ -1,17 +1,34 @@
 // Pure Anthropic Messages API conversion for the detached planner transport.
-// SillyTavern's "custom" backend only speaks OpenAI chat-completions, so an
-// Anthropic-format endpoint needs its own wire format. Nothing here performs
-// I/O; the plugin owns requests, secrets, and job state.
+// A direct endpoint may speak OpenAI chat-completions or Anthropic Messages;
+// the plugin detects which one answers and reuses that knowledge. Nothing
+// here performs I/O; the plugin owns requests, secrets, and job state.
 
-export const ANTHROPIC_SOURCE = 'tale-fairy-anthropic';
 export const ANTHROPIC_VERSION = '2023-06-01';
 const MIN_THINKING_BUDGET = 1024;
-const BUDGETS = Object.freeze({ min: MIN_THINKING_BUDGET, minimum: MIN_THINKING_BUDGET, low: 8192, medium: 16384, high: 32768, max: 65536 });
+const BUDGETS = Object.freeze({ min: MIN_THINKING_BUDGET, minimum: MIN_THINKING_BUDGET, minimal: MIN_THINKING_BUDGET, low: 8192, medium: 16384, high: 32768, max: 65536 });
 export const ANTHROPIC_STREAM_EVENTS = Object.freeze(['message_start', 'message_delta', 'message_stop', 'content_block_start',
     'content_block_delta', 'content_block_stop', 'ping', 'error']);
 
 export function isAnthropicStreamEvent(payload) {
     return ANTHROPIC_STREAM_EVENTS.includes(String(payload?.type || ''));
+}
+
+// True when a request reached a server that has no such route, which is the
+// cue to try the other wire format. SillyTavern reports upstream failures as
+// HTTP 500 with only the provider's message, and the hosted path wraps that
+// body again, so provider JSON is unwrapped before the text is inspected.
+export function isMissingRoute(error) {
+    const raw = String(error?.message || '');
+    if ([404, 405].includes(Number(error?.status)) || /\bHTTP 40[45]\b/iu.test(raw)) return true;
+    let text = raw.trim();
+    for (let depth = 0; depth < 3; depth++) {
+        const start = text.indexOf('{');
+        let parsed;
+        try { parsed = JSON.parse(start >= 0 ? text.slice(start) : text); }
+        catch { break; }
+        text = String(parsed?.error?.message || parsed?.error || parsed?.message || '').trim();
+    }
+    return /^(?:not found|no route|route not found|unknown route|method not allowed|unsupported method)$/iu.test(text);
 }
 
 export function anthropicMessagesUrl(baseUrl) {

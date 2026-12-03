@@ -174,14 +174,6 @@ test('direct DeepSeek routes never send an unsupported response format probe', (
     }), [PLANNER_OUTPUT_MODE.PROMPT_ONLY]);
 });
 
-test('Anthropic direct routes use prompt-only output through the native server transport', () => {
-    assert.deepEqual(plannerOutputModes({
-        provider: 'anthropic',
-        model: 'claude-test',
-        url: 'http://127.0.0.1:17777/cute/anthropic',
-    }), [PLANNER_OUTPUT_MODE.PROMPT_ONLY]);
-});
-
 test('other direct and profile routes retain negotiated output modes', () => {
     assert.deepEqual(plannerOutputModes({ provider: 'custom', model: 'glm-5' }), [
         PLANNER_OUTPUT_MODE.JSON_OBJECT,
