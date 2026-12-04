@@ -4,7 +4,7 @@ import { buildAnalysisPrompt, SYSTEM, INCREMENTAL_SYSTEM, ANALYSIS_OUTPUT_CONTRA
 import { defaultState, normalizeState, stateForPrompt } from '../extension/state.js';
 import { fitPromptToBudget, plannerEvidenceAudit } from '../extension/prompt-budget.js';
 import { plannerBudgetEnvelope } from '../extension/output-negotiation.js';
-import { plannerBudgets, normalizeInputBudget } from '../extension/planner-budgets.js';
+import { plannerBudgets } from '../extension/planner-budgets.js';
 import { compactSummarySources } from '../extension/summary-context.js';
 import { relevantExcerpt } from '../extension/evidence-selection.js';
 import { estimateTokenCount } from '../extension/token-budget.js';
@@ -13,17 +13,18 @@ const actor = name => ({ name, state: 'Departed for her night shift.', location:
 const sources = Array.from({ length: 8 }, (_, i) => ({ label: `Record ${i}`, kind: 'summary', priority: 2, text: `Record ${i}. ${'The garden is calm. '.repeat(50)}Mira refused the invitation and left for her night shift. ${'The garden is calm. '.repeat(50)}` }));
 const envelope = review => plannerBudgetEnvelope(review ? `${SYSTEM}\n${ANALYSIS_OUTPUT_CONTRACT}` : `${INCREMENTAL_SYSTEM}\n${INCREMENTAL_ANALYSIS_OUTPUT_CONTRACT}`, review ? ANALYSIS_SCHEMA : INCREMENTAL_ANALYSIS_SCHEMA, 'prompt-only');
 
-test('tier budgets are configurable and respect the saved total ceiling', () => {
-    assert.deepEqual(plannerBudgets(), { tier: 'routine', input: 6000, recent: 3000, summary: 1200 });
-    assert.deepEqual(plannerBudgets({}, { fullContextPass: true }), { tier: 'review', input: 14000, recent: 4500, summary: 2400 });
-    assert.deepEqual(plannerBudgets({}, { bootstrapScan: true }), { tier: 'rebuild', input: 16000, recent: 6000, summary: 4000 });
-    assert.equal(plannerBudgets({ routineInputTokens: 13000 }).input, 13000);
-    assert.equal(plannerBudgets({ routineInputTokens: 10000 }).recent, 5000, 'roomier routine input buys source evidence, not just more retained interpretation');
-    assert.equal(plannerBudgets({ routineInputTokens: 14000 }).recent, 6000, 'saved raw-context limit remains binding');
-    assert.equal(plannerBudgets({ maxPromptTokens: 9000, reviewInputTokens: 18000 }, { fullContextPass: true }).input, 9000);
-    assert.equal(plannerBudgets({ recentContextTokens: 1000, summaryContextTokens: 1000 }).recent, 1000);
-    assert.equal(normalizeInputBudget(-1), 9000);
-    assert.equal(normalizeInputBudget(40000), 30000);
+test('legacy tier budgets draw from the shared resolver', () => {
+    assert.deepEqual(plannerBudgets(), { tier: 'routine', input: 5900, recent: 2950, summary: 1000 });
+    assert.deepEqual(plannerBudgets({}, { fullContextPass: true }), { tier: 'review', input: 9830, recent: 4915, summary: 1000 });
+    assert.deepEqual(plannerBudgets({}, { bootstrapScan: true }), { tier: 'rebuild', input: 13000, recent: 6500, summary: 1000 });
+    // A deliberate input replaces every tier; the memory allowance follows it.
+    const custom = { plannerInputTokens: 14000, memoryContextTokens: 2400 };
+    assert.deepEqual(plannerBudgets(custom), { tier: 'routine', input: 8400, recent: 4200, summary: 1200 });
+    assert.equal(plannerBudgets(custom, { fullContextPass: true }).input, 14000);
+    assert.equal(plannerBudgets(custom, { fullContextPass: true }).summary, 2400);
+    assert.equal(plannerBudgets(custom, { bootstrapScan: true }).summary, 2400);
+    // A smaller provider window shrinks every tier instead of failing late.
+    assert.deepEqual(plannerBudgets({}, { bootstrapScan: true, providerContext: 8192 }), { tier: 'rebuild', input: 6000, recent: 3000, summary: 1000 });
 });
 
 test('queried summary pools preserve whole middle facts instead of many scraps', () => {

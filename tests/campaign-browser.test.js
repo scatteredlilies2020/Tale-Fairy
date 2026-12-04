@@ -19,6 +19,7 @@ import { materialHorizons } from '../extension/selected-material.js';
 import { storyInputTokens, measureStoryInput } from '../extension/story-budget.js';
 import { chunkPlannerContext, READING_SCHEMA } from '../extension/planner-chunks.js';
 import { plannerContextLimit } from '../extension/planner-capacity.js';
+import { resolvePlannerBudgets } from '../extension/planner-budgets.js';
 import { plannerOutputTokenBudget } from '../extension/reasoning-policy.js';
 import { originalUnderstanding } from './helpers/rp-fixtures.js';
 import { extractTaleFairyContext, ensureGuidanceInChat, chatHasCurrentGuidance } from '../extension/request-injection.js';
@@ -173,7 +174,9 @@ function browser(send = async args => plannedResponse(args), initialState = defa
     const h = generationHarness([{ is_user: false, name: 'Mara', mes: 'The show ended.' }, { is_user: true, name: 'Neri', mes: 'I help pack.' }],
         initialState);
     const requests = [], shared = new Map();
-    Object.assign(h.settings, { maxPromptTokens: 14000, fullReviewInterval: 3, analysisSource: 'direct', analysisModel: 'test', analysisReasoningMode: 'low' });
+    // Pin the budgets this suite was written against. The automatic path is
+    // covered by the resolver and settings tests.
+    Object.assign(h.settings, { plannerInputTokens: 14000, memoryContextTokens: 1000, fullReviewInterval: 3, analysisSource: 'direct', analysisModel: 'test', analysisReasoningMode: 'low' });
     if (future) Object.assign(h.settings, { futureEnabled: true, futureInterval: 40 });
     // Historical contracts exercise their explicitly selected lifecycle. New
     // director tests use the same imports and one-request policy as the host.
@@ -553,7 +556,6 @@ for (const mode of ['first', 'rebuild', 'after-delete']) test(`${mode} creative 
         prompt: `<continuity>\nMemory constraints:\nCM_INSTRUCTION_SECRET\nStory so far:\n${story}\n</continuity>` };
     const before = structuredClone(snapshot);
     h.settings.continuityIntegration = true;
-    h.settings.summaryContextTokens = 0;
     h.scope.continuityMemoryBridge = { version: 2, getContextSnapshot: () => snapshot };
     if (mode !== 'first') {
         await h.scope.analyzeCampaignNow();
@@ -814,7 +816,7 @@ test('host retains orientation during a requested review and full rebuild clears
 });
 
 test('notebook separates stable public interpretation, private scratchpad and card endings', () => {
-    const scope = vm.createContext({});
+    const scope = vm.createContext({ resolvePlannerBudgets });
     vm.runInContext(source.match(/function workingPlanSummary\([^]*?^}/m)[0], scope);
     const raw = ensembleDirectorReply(JSON.stringify({ new_id_prefix: 'r1-', previous_preparation: { nodes: [] } }));
     const summary = scope.workingPlanSummary({ workingPlan: { direction: raw.direction,
@@ -1120,7 +1122,7 @@ test('legacy proposals migrate whole and their old planning state remains archiv
 test('story-map inspector shows private organization and separates the actual writer preview', async () => {
     const h = browser(async ({ prompt }) => envelope(directorReply(prompt)), defaultState(), { director: true });
     await h.scope.analyzeCampaignNow();
-    const scope = vm.createContext({});
+    const scope = vm.createContext({ resolvePlannerBudgets });
     vm.runInContext(source.match(/function workingPlanSummary\([^]*?^}/m)[0], scope);
     const summary = scope.workingPlanSummary(h.state().campaignPreparation);
     assert.match(summary, /PRIVATE STORY MAP/);
@@ -1853,7 +1855,7 @@ for (const correction of [false, true]) test(`${example.name}: ${correction ? 'c
 });
 
 test('notebook exposes RP understanding and uncertainty without claiming verified canon', () => {
-    const scope = vm.createContext({});
+    const scope = vm.createContext({ resolvePlannerBudgets });
     vm.runInContext(source.match(/function workingPlanSummary\([^]*?^}/m)[0], scope);
     for (const example of opportunityCases.filter(e => e.understanding)) {
         const summary = scope.workingPlanSummary({ workingPlan: { ...design.plan, rpUnderstanding: example.understanding }, archive: [] });
@@ -1901,7 +1903,7 @@ test('host saves, reloads and selects coexisting goals without assigning them al
     assert.equal(reload.prepare().payload, wire);
     assert.equal(reload.requests.length, 0);
 
-    const scope = vm.createContext({});
+    const scope = vm.createContext({ resolvePlannerBudgets });
     vm.runInContext(source.match(/function workingPlanSummary\([^]*?^}/m)[0], scope);
     const summary = scope.workingPlanSummary(saved);
     for (const goal of value.plan.goal) {
@@ -1984,7 +1986,7 @@ test(`legacy valid oversized writer material remains available after ${outcome} 
 
 test('host ignores whole lorebooks without changing source books or fingerprints', async () => {
     const h = browser();
-    h.settings.maxPromptTokens = 16000;
+    h.settings.plannerInputTokens = 16000;
     const entries = Object.fromEntries(Array.from({ length: 37 }, (_, uid) => [uid, {
         uid, key: ['Harbor'], content: `District ${uid}: boats and homes remain available.`,
         extensions: { editorOnly: 'unused setting '.repeat(300) },
@@ -2280,7 +2282,6 @@ test('host summaries and observed activated lore share optional budget in the si
     h.context.extensionPrompts = { summary: { value: 'A previous journey ended.' },
         lore: { value: 'OVERSIZED OPTIONAL SOURCE '.repeat(10000) },
         style: { value: 'PRESET STYLE' }, test: { value: 'OLD TF PLOT' } };
-    h.settings.summaryContextTokens = 1000;
     await h.emit('GENERATION_STARTED', 'normal', {}, false);
     await h.emit('WORLD_INFO_ACTIVATED', [{ content: 'The inn has a spare room.' }]);
     await h.scope.analyzeCampaignNow();
@@ -3194,7 +3195,7 @@ test('host shrinks old prose without replaying a growing extracted-history ledge
         mes: `District ${i} traditions include ` + 'neighbors maintaining boats and exchanging supplies by the harbor '.repeat(80) });
     h.context.chat.push({ is_user: true, mes: 'I decline the offer and keep my boat.' }, { is_user: false, mes: 'The boat remains here.' });
     const before = structuredClone(h.context.chat);
-    h.settings.maxPromptTokens = 8000;
+    h.settings.plannerInputTokens = 8000;
     await h.scope.analyzeCampaignNow({ manual: true });
     assert.equal(h.requests.length, 1, h.statuses.join('\n'));
     assert.equal(h.state().campaignPreparation.revision, 1);

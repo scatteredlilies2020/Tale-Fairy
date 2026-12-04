@@ -2,14 +2,18 @@ import { conservativeTokenCount } from './token-budget.js';
 import { PLANNER_OUTPUT_MODE, schemaInstruction } from './output-negotiation.js?v=0.14.22&concise-prompts=1&horizon-links=3&portable-frame=1';
 
 export const DEFAULT_PLANNER_CONTEXT = 32768;
+// A stored 0 is Auto: the default window, or a smaller limit reported by the
+// active model or connection profile.
+export const PLANNER_CONTEXT_AUTO = 0;
 export const PLANNER_CONTEXT_RESERVE = 512;
 
 export function normalizePlannerContext(value) {
-    return Math.max(4096, Math.min(2000000, Math.floor(Number(value) || DEFAULT_PLANNER_CONTEXT)));
+    const number = Math.floor(Number(value));
+    return Number.isFinite(number) && number > PLANNER_CONTEXT_AUTO ? Math.min(2000000, Math.max(4096, number)) : PLANNER_CONTEXT_AUTO;
 }
 
 export function plannerContextLimit(configured, providerLimit) {
-    const limit = normalizePlannerContext(configured);
+    const limit = normalizePlannerContext(configured) || DEFAULT_PLANNER_CONTEXT;
     const provider = Math.floor(Number(providerLimit));
     return Number.isFinite(provider) && provider > 0 ? Math.min(limit, provider) : limit;
 }

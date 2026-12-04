@@ -21,7 +21,8 @@ const result = {
 function harness(state = createSafetyFallbackState(defaultState(), { messages, chatId: 'story' })) {
     const h = generationHarness(structuredClone(messages), state);
     const requests = [], prompts = [], errors = [], sourceRequests = [];
-    Object.assign(h.settings, { fullReviewInterval: 12, maxPromptTokens: 16000, recentContextTokens: 6000, summaryContextTokens: 4000,
+    // An explicit input replaces every tier; rebuild reads all of it.
+    Object.assign(h.settings, { fullReviewInterval: 12, plannerInputTokens: 16000, memoryContextTokens: 4000,
         analysisSource: 'direct', analysisProvider: 'custom', analysisModel: 'deepseek-v4-pro', analysisReasoningMode: 'low' });
     Object.assign(h.scope, analysis, lifecycle, {
         AbortController, queueMicrotask, plannerBudgets,
@@ -64,9 +65,9 @@ test('actual Re-evaluate uses one lightweight request from an empty fallback and
     assert.equal(request.spec.responseTokens, 4096);
     assert.equal(request.spec.reasoningMode, 'off', 'replacement runs without optional reasoning');
     assert.equal(request.spec.schema, analysis.WORLD_PLANNER_SCHEMA);
-    assert.equal(h.prompts[0].maxPromptTokens, 6000);
-    assert.equal(h.prompts[0].recentContextTokens, 3000);
-    assert.equal(h.prompts[0].summaryContextTokens, 1200);
+    assert.equal(h.prompts[0].maxPromptTokens, 9600);
+    assert.equal(h.prompts[0].recentContextTokens, 4800);
+    assert.equal(h.prompts[0].summaryContextTokens, 1200, 'routine keeps the ordinary memory share');
     const clicks = Array.from({ length: 20 }, () => h.scope.reevaluateGuideState());
     await h.settle();
     assert.equal(h.requests.length, 1);
@@ -100,7 +101,7 @@ test('pre-reply repair and its recovered correction cannot promote empty state t
 
 test('real changed inputs or model selection replace a running reevaluation, not stale-cache reuse', async () => {
     for (const change of [h => { h.context.card = { scenario: 'The chest is now open.' }; }, h => { h.settings.analysisModel = 'different-model'; },
-        h => { h.settings.analysisReasoningMode = 'high'; }, h => { h.settings.routineInputTokens = 12000; },
+        h => { h.settings.analysisReasoningMode = 'high'; }, h => { h.settings.planningDepth = 'thorough'; },
         h => { h.context.chat[1].mes = 'I ask Mira about the window instead.'; }]) {
         const h = harness();
         const first = h.scope.reevaluateGuideState();

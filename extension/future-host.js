@@ -1,3 +1,4 @@
+import { resolvePlannerBudgets } from './planner-budgets.js?v=0.20.22&concise-prompts=1&portable-frame=1&planner-depth=1';
 import { CampaignSession } from './campaign-session.js?future-chapters=1&chapter-labels=1&server-jobs=1&portable-frame=1&world-frame=1&creative-planning=1&present-future=1&player-cards=1&story-cards=1&ensemble-pressure=1&concise-arcs=1&story-structure=1&story-director=1&relaxed-conditions=1&concise-prompts=1&autonomous-life=1&future-entry=1&story-life=1&story-lifecycle=1&story-horizons=1&story-progression=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&persistent-entry=1&future-controls=1&writer-target=2&writer-fit=1&resource-policy=1&pending-recovery=1&causal-effects=1&world-initiative=1&context-chunks=1&world-frame-activities=1';
 import { campaignJobMeta, campaignJobMatches, recoverCampaignJob } from './campaign-jobs.js?future-chapters=1&server-jobs=1&writer-fit=1';
 import { campaignUsable } from './campaign-planner.js?chapter-labels=1&portable-frame=1&world-frame=1&creative-planning=1&present-future=1&player-cards=1&story-cards=1&ensemble-pressure=1&concise-arcs=1&story-structure=1&relaxed-conditions=1&concise-prompts=1&autonomous-life=1&future-entry=1&story-life=1&story-lifecycle=1&story-horizons=1&story-progression=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&persistent-entry=1&future-controls=1&writer-target=2&writer-fit=1&resource-policy=1&causal-effects=1&world-initiative=1&weighted-influences=2&future-bridges=1&world-frame-activities=1';
@@ -19,7 +20,7 @@ export function createFutureHost(api) {
             enabled: base.enabled && api.settings().futureEnabled !== false,
             requestSignature: api.fingerprint({ base: base.requestSignature, schema: FUTURE_SCHEMA, system: FUTURE_SYSTEM, options: { includeCanon: options.includeCanon },
                 epoch: metadata[PLANNING_EPOCH_KEY] || '' }) };
-        snapshot.futureCardTarget = api.settings().futureCardTokens || 150;
+        snapshot.futureCardTarget = resolvePlannerBudgets(api.settings()).response.futureCard;
         snapshot.receipts = futureReceipts(metadata, snapshot, api.fingerprint);
         const reassessment = metadata.taleFairyFutureReassessment;
         snapshot.reassessmentCount = reassessment && campaignUsable(reassessment, { ...snapshot, fingerprint: api.fingerprint })
@@ -109,7 +110,7 @@ export function createFutureHost(api) {
                     // Intermediate notes must never be recovered as a final plan.
                     const meta = contextReading ? null : campaignJobMeta(snapshot, attempt, input, api.fingerprint);
                     if (meta) meta.campaign.kind = 'future';
-                    return api.generate(prompt, signal, meta, { singleShot: true, gatedActive: true, systemPrompt: system, schema,
+                    return api.generate(prompt, signal, meta, { singleShot: true, gatedActive: true, systemPrompt: system, schema, inputBudget: snapshot.inputBudget,
                         responseTokens: contextReading ? responseTokens : futureOutputLimit(input.options?.capacity),
                         label: contextReading ? 'planner context reading' : 'future Chapters',
                         cacheNamespace: contextReading ? schema.name : 'future-chapters-v3' });

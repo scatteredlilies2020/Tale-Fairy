@@ -10,6 +10,7 @@ import * as compactionApi from '../../extension/notebook-compaction.js';
 import * as preparedApi from '../../extension/prepared-world.js';
 import * as campaignApi from '../../extension/campaign-planner.js';
 import * as futureApi from '../../extension/future-planner.js';
+import * as budgetsApi from '../../extension/planner-budgets.js';
 import { needsEventReframe } from '../../extension/bounded-story.js';
 import { directorInput as ownedInput, directorPass as ownedPass, nextPlanRevision,
     DIRECTOR_SCHEMA as OWNED_SCHEMA, DIRECTOR_SYSTEM as OWNED_SYSTEM, PLANNER_OUTPUT_LIMIT, plannerInputLimit } from '../../extension/story-director.js';
@@ -39,7 +40,7 @@ export function generationHarness(messages, state = stateApi.defaultState(), met
         activatedStoryContext: new ActivatedStoryContext(), readHostStoryEvidence,
         ...futureApi, futureHost: null, scheduleFuturePlanning: async () => ({}), renderFutureBoard() {},
         analysisModelOptions: () => ({ active: false }),
-        ...stateApi, ...cacheApi, ...scheduleApi, ...coalescerApi, ...preparedApi, ...campaignApi, ...compactionApi,
+        ...stateApi, ...cacheApi, ...scheduleApi, ...coalescerApi, ...preparedApi, ...campaignApi, ...compactionApi, ...budgetsApi,
         ownedInput, ownedPass, needsEventReframe, nextPlanRevision, OWNED_SCHEMA, OWNED_SYSTEM, PLANNER_OUTPUT_LIMIT, plannerInputLimit, CampaignSession, CAMPAIGN_ATTEMPT_KEY, campaignJobMeta, campaignReviewedCount, campaignCheckpoint, campaignReconsideration, verifiedClosedSubjects,
         getRequestHeaders: () => ({}), sha256,
         isStoryGeneration, refreshGameMasterContract, sampleDirectorSignals, selectSituationalOpenings, createSafetyFallbackState, canRetainSuccessfulPlan,

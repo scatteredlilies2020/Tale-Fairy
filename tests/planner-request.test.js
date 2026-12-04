@@ -11,6 +11,7 @@ import { chunkPlannerContext, READING_SCHEMA, READING_SYSTEM } from '../extensio
 import { plannerInputLimit } from '../extension/working-plan.js';
 import { serializeActivePlanner } from '../extension/future-host.js';
 import * as capacity from '../extension/planner-capacity.js';
+import * as budgets from '../extension/planner-budgets.js';
 import { conservativeTokenCount } from '../extension/token-budget.js';
 import { requestContainsMarker } from '../extension/request-injection.js';
 
@@ -31,7 +32,7 @@ function harness(results, { route = 'direct', configured = 'low', activeEffort =
         return result;
     };
     const scope = {
-        ...reasoning, ...output, ...capacity, AnalysisValidationError, claimPlannerRecoveryRepair, WORLD_PLANNER_SYSTEM, WORLD_PLANNER_SCHEMA, fitStoryInputBudget, measureStoryInput, chunkPlannerContext, plannerInputLimit,
+        ...reasoning, ...output, ...capacity, ...budgets, AnalysisValidationError, claimPlannerRecoveryRepair, WORLD_PLANNER_SYSTEM, WORLD_PLANNER_SCHEMA, fitStoryInputBudget, measureStoryInput, chunkPlannerContext, plannerInputLimit,
         plannerStorage: () => null, AbortController, DOMException, console: { warn() {} }, serializeActivePlanner, INTERNAL_PLANNER_MARKER: plannerMarker,
         EXTENSION_ID: 'test', detachedPlannerReady: Promise.resolve(), detachedPlannerEnabled: false,
         PLANNER_SYSTEM_PROMPT: 'planner', INCREMENTAL_SYSTEM_PROMPT: 'routine',
@@ -39,7 +40,7 @@ function harness(results, { route = 'direct', configured = 'low', activeEffort =
         plannerOutputModeCache: new Map(), parseAnalysisResponse: parseResponse,
         analysisModelOptions: () => route === 'profile' ? { profileId: 'selected' }
             : route === 'active' ? { active: true } : { provider: 'custom', model, url },
-        getSettings: () => ({ analysisReasoningMode: configured, maxPromptTokens: inputBudget, plannerContextTokens: contextBudget }),
+        getSettings: () => ({ analysisReasoningMode: configured, plannerInputTokens: inputBudget, plannerContextTokens: contextBudget }),
         openai_setting_names: { Planner: 0 }, openai_settings: [{ reasoning_effort: 'high', openai_max_context: providerContext }],
         oai_settings: { reasoning_effort: activeEffort },
         plannerTemperature: () => 0.7, normalizePlannerTemperature: value => value,
@@ -130,8 +131,9 @@ test('tracker distinguishes preflight failure from waiting on a dispatched provi
     for (const route of ['direct', 'profile', 'active']) {
         const stages = [];
         const onProgress = stage => stages.push(stage);
-        const blocked = harness([{ valid: true }], { route, inputBudget: -1 });
-        await assert.rejects(blocked.run({ singleShot: true, onProgress }), /finite positive/);
+        // A window that cannot hold its output fails before any request is sent.
+        const blocked = harness([{ valid: true }], { route, contextBudget: 4096 });
+        await assert.rejects(blocked.run({ singleShot: true, onProgress }), /no provider request sent/);
         assert.deepEqual(stages, ['Checking planner connection and input']);
         stages.length = 0;
         const h = harness(() => {

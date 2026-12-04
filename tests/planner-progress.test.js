@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { campaignAttemptSummary, serverPlannerProgress, PLANNER_RESPONSE_TIMEOUT_MS } from '../extension/planner-progress.js';
 import { futureInterval, futureCapacity } from '../extension/future-planner.js';
+import { resolvePlannerBudgets } from '../extension/planner-budgets.js';
 
 const source = readFileSync(new URL('../extension/index.js', import.meta.url), 'utf8');
 test('server progress displays attempt limits, retry countdown and the failure reason', () => {
@@ -94,33 +95,37 @@ test('tracker distinguishes unknown legacy completion from confirmed success and
     assert.doesNotMatch(campaignAttemptSummary({ status: 'failed' }), /0s|undefined/);
 });
 
-test('current planner hides inactive budgets and displays its effective review interval while preserving legacy choices', () => {
-    const settings = { fullReviewInterval: 12, recentContextTokens: 12000, routineInputTokens: 6000,
-        reviewInputTokens: 14000, maxPromptTokens: 16000 };
+test('the panel states derived planner sizes and the effective review interval without rewriting settings', () => {
+    const original = { fullReviewInterval: 12, planningDepth: 'thorough', plannerContextTokens: 0, plannerInputTokens: 0,
+        memoryContextTokens: 700, plannerResponseTokens: 0, writerContextTokens: 2400 };
+    const settings = { ...original };
     const elements = new Map();
     const root = { querySelector: selector => {
         if (!elements.has(selector)) {
             const label = {};
-            elements.set(selector, { closest: () => label });
+            elements.set(selector, { closest: () => label, textContent: '' });
         }
         return elements.get(selector);
     } };
-    const scope = vm.createContext({ getSettings: () => settings, campaignMode: () => true, futureInterval, futureCapacity,
+    const scope = vm.createContext({ getSettings: () => settings, campaignMode: () => true, futureInterval, futureCapacity, resolvePlannerBudgets,
         currentContext: () => ({}), loadState: () => ({ pacing: { mode: 'auto' } }),
         analysisConnectionChoice: () => 'direct', secret_state: {}, renderDirectModelOptions() {} });
-    install(scope, ['refreshControls']);
+    install(scope, ['plannerBudgetSummary', 'refreshControls']);
     scope.refreshControls(root);
-    for (const key of ['recent-budget', 'routine-budget', 'review-budget']) {
-        assert.equal(root.querySelector(`[data-setting="${key}"]`).disabled, true);
-        assert.equal(root.querySelector(`[data-setting="${key}"]`).closest('label').hidden, true);
-    }
+    assert.equal(root.querySelector('[data-setting="planning-depth"]').value, 'thorough');
+    assert.equal(root.querySelector('[data-setting="planner-context"]').value, 0);
+    assert.equal(root.querySelector('[data-setting="planner-input"]').value, 0);
+    assert.equal(root.querySelector('[data-setting="memory-context"]').value, 700);
+    assert.equal(root.querySelector('[data-setting="planner-response"]').value, 0);
+    assert.equal(root.querySelector('[data-setting="writer-target"]').value, 2400);
+    assert.match(root.querySelector('[data-role="planner-budgets"]').textContent,
+        /Planner sizes at thorough depth: about 14,750 input tokens per pass \(19,500 for a Full rebuild\), of which up to 700 are memory\. Responses aim for 1,350 tokens \(2,100 for a fresh plan\)\./);
     assert.equal(root.querySelector('[data-setting="full-review-interval"]').value, 12);
     assert.equal(root.querySelector('[data-setting="full-review-interval"]').max, '');
-    assert.equal(settings.fullReviewInterval, 12);
-    assert.equal(settings.recentContextTokens, 12000);
+    assert.deepEqual(settings, original, 'displaying sizes never writes settings');
     scope.campaignMode = () => false;
     scope.refreshControls(root);
-    assert.equal(root.querySelector('[data-setting="recent-budget"]').disabled, false);
-    assert.equal(root.querySelector('[data-setting="recent-budget"]').closest('label').hidden, false);
     assert.equal(root.querySelector('[data-setting="full-review-interval"]').value, 12);
+    assert.equal(root.querySelector('[data-setting="full-review-interval"]').max, '20');
+    assert.equal(root.querySelector('[data-setting="planning-depth"]').value, 'thorough');
 });

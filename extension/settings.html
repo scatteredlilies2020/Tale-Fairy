@@ -32,11 +32,22 @@
         <small>Off by default for early signals. Automatic reviews follow your interval; failed passes also wait that interval. Guide now and Rebuild remain immediate. Early reviews, when enabled, wait at least four replies.</small>
         <small>Tale Fairy prepares story context and possible developments at the current scale. Planning runs in the background; your preset controls the writing.</small>
         <div class="living-world-guide-grid">
-          <label>Writer context target (tokens)<input class="text_pole" type="number" data-setting="writer-target" min="1" step="100" value="2400"></label>
-          <label>Setup response target (tokens)<input class="text_pole" type="number" data-setting="setup-output-target" min="1" step="100" value="1400"></label>
-          <label>Review response target (tokens)<input class="text_pole" type="number" data-setting="review-output-target" min="1" step="100" value="900"></label>
-          <label>Future response target per card (tokens)<input class="text_pole" type="number" data-setting="future-card-target" min="1" step="50" value="150"></label>
-          <small>Size targets guide concise planning. Complete valid responses can exceed them; no extra request is spent merely to shrink them. The endpoint's actual context capacity still applies.</small>
+          <label>Planning depth
+            <select class="text_pole" data-setting="planning-depth">
+              <option value="light">Light · smaller, faster planning</option>
+              <option value="balanced">Balanced (default)</option>
+              <option value="thorough">Thorough · larger planning</option>
+            </select>
+            <small>One dial for every planner request. It scales how much recent play and memory the planner reads and how long its plans are. It never changes what the writing model receives.</small>
+          </label>
+          <label>Writer context target (tokens)
+            <input class="text_pole" type="number" data-setting="writer-target" min="1" step="100" value="2400">
+            <small>Soft size of the story guidance sent to the writing model. Complete guidance is kept even above it.</small>
+          </label>
+          <label>Planner context window (tokens)
+            <input class="text_pole" type="number" data-setting="planner-context" min="0" max="2000000" step="1024" value="0">
+            <small>0 = Auto: up to 32,768 tokens, or a smaller limit reported by the active model or connection profile. Enter the capacity of a direct endpoint that differs.</small>
+          </label>
           <label>Scene pacing (this chat)
             <select class="text_pole" data-setting="pacing">
               <option value="auto">Follow preset (default)</option>
@@ -46,36 +57,31 @@
             </select>
             <small>Use your preset's pacing or save a preference for this chat.</small>
           </label>
-          <label>Recent raw context budget (tokens)
-            <input class="text_pole" type="number" data-setting="recent-budget" min="1000" max="12000" step="500" value="6000">
-            <small>Recent-message limit: up to 3,000 tokens for routine updates, 4,500 for reviews, and this setting for rebuilds. Earlier context comes from retrieval and summaries.</small>
-          </label>
-          <label>Optional memory context (tokens)
-            <input class="text_pole" type="number" data-setting="summary-budget" min="0" step="250" value="1000">
-            <small>Limits extra memory context on reviews. Fresh preparation reads CM's complete Story so far outside this allowance when CM support is enabled.</small>
-          </label>
-          <label>Total planner input target (tokens)
-            <input class="text_pole" type="number" data-setting="budget" min="1" step="1000" value="10000">
-              <small>Input sizing target, including instructions, conversation, evidence and response format. Required context may exceed this target only when input and output fit the planner context window.</small>
-          </label>
-          <label>Planner context window (tokens)
-            <input class="text_pole" type="number" data-setting="planner-context" min="4096" max="2000000" step="1024" value="32768">
-            <small>Includes input and output. Defaults to 32,768 tokens; active connections and profiles also respect their configured context limit. Set this to your direct endpoint's capacity.</small>
-          </label>
-          <label>Routine planner input target (tokens)
-            <input class="text_pole" type="number" data-setting="routine-budget" min="6000" max="30000" step="1000" value="6000">
-              <small>Input target within the total limit. Routine output targets 600–1,400 tokens, capped at 4,096.</small>
-          </label>
-          <label>Broad-review input target (tokens)
-            <input class="text_pole" type="number" data-setting="review-budget" min="9000" max="30000" step="1000" value="14000">
-              <small>Input target within the total limit. Review output is capped at 6,144 tokens.</small>
-          </label>
           <label>Broad story review interval (assistant replies)
             <input class="text_pole" type="number" data-setting="full-review-interval" min="1" step="1" value="12">
             <small>Reviews maintain Chapters, Arcs and Subplots. Your chosen interval controls automatic review. Early signals are optional. The last completed guidance stays available while planning updates; current play and your latest direction take precedence.</small>
           </label>
         </div>
+        <small data-role="planner-budgets">Planner sizes follow the context window and the chosen depth.</small>
         <small data-role="campaign-budget-help">The current guide and future outlook use separate requests. Selected current cards and the RP reminder reach the writer; provisional future cards stay private. Size targets do not discard valid output or buy shortening calls.</small>
+        <details>
+          <summary>Advanced planner sizes</summary>
+          <small>Each field changes one thing and nothing else. 0 = automatic. Size targets never discard valid output or spend a request to shorten it.</small>
+          <div class="living-world-guide-grid">
+            <label>Planner input (tokens)
+              <input class="text_pole" type="number" data-setting="planner-input" min="0" step="500" value="0">
+              <small>Replaces the automatic input size for every pass, Full rebuild included. Recent play and memory follow it.</small>
+            </label>
+            <label>Memory context (tokens)
+              <input class="text_pole" type="number" data-setting="memory-context" min="0" step="250" value="0">
+              <small>Changes only the memory share inside planner input. To leave memory out entirely, uncheck Use Continuity context below.</small>
+            </label>
+            <label>Planner response (tokens)
+              <input class="text_pole" type="number" data-setting="planner-response" min="0" step="100" value="0">
+              <small>Soft target for one routine planner response. Fresh plans and future cards keep their proportions.</small>
+            </label>
+          </div>
+        </details>
         <label class="checkbox_label">
           <input type="checkbox" data-setting="continuity">
           <span>Use Continuity context when available</span>

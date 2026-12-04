@@ -140,6 +140,7 @@ for (const [marker, seeds] of [
     ['story-outlook', ['story-outlook.js', 'story-preparation.js', 'working-plan.js', 'bounded-story.js', 'selected-material.js']],
     ['story-throughline', ['story-progression.js', 'working-plan.js', 'bounded-story.js', 'story-preparation.js', 'story-outlook.js', 'campaign-review.js', 'planner-context.js', 'index.js']],
     ['persistent-entry', ['campaign-planner.js', 'story-preparation.js', 'index.js']],
+    ['planner-depth', ['planner-budgets.js', 'planner-capacity.js', 'future-host.js']],
 ]) test(`${marker} cache invalidation reaches every transitive browser importer`, async () => {
     const directory = new URL('../extension/', import.meta.url);
     const files = (await readdir(directory)).filter(name => name.endsWith('.js'));
@@ -275,13 +276,22 @@ test('SillyTavern interception and detached planner compatibility remain intact'
 });
 
 test('planner token budgets, retries, and nonblocking behavior remain compatible', () => {
-    assert.match(source, /recentContextTokens: 6000/);
-    assert.match(source, /maxPromptTokens: 10000/);
+    // One resolver derives every planner size from the context window and depth.
+    assert.match(source, /const budgets = resolvePlannerBudgets\(s\);\n\s+const snapshot = \{ state: state\.campaignPreparation/);
+    assert.match(source, /plannerInputLimit\(rebuild \? budgets\.rebuildInput : budgets\.input\)/);
+    assert.match(source, /continuityTokens: budgets\.memory/);
     assert.match(source, /plannerBudgets\(s, \{ bootstrapScan, fullContextPass \}\)/);
-    assert.match(source, /routineInputTokens = normalizeInputBudget/);
-    assert.match(source, /reviewInputTokens = normalizeInputBudget/);
-    assert.match(template, /data-setting="routine-budget"/);
-    assert.match(template, /data-setting="review-budget"/);
+    assert.match(source, /resolvePlannerBudgets\(getSettings\(\), \{ providerContext \}\)\.input/);
+    assert.match(source, /if \(previousContextVersion < 17\)/);
+    assert.match(template, /data-setting="planning-depth"/);
+    assert.match(template, /data-setting="planner-input"/);
+    assert.match(template, /data-setting="memory-context"/);
+    assert.match(template, /data-setting="planner-response"/);
+    // Retired size controls cannot return through the panel or its handlers.
+    for (const control of ['routine-budget', 'review-budget', 'recent-budget', 'summary-budget', 'budget', 'setup-output-target', 'review-output-target', 'future-card-target']) {
+        assert.doesNotMatch(template, new RegExp(`data-setting="${control}"`));
+        assert.doesNotMatch(source, new RegExp(`data-setting="${control}"`));
+    }
     assert.ok(source.indexOf('lastSummaryAudit = plannerEvidenceAudit(plannerPrompt') > source.indexOf('const plannerPrompt = await buildTokenBudgetedAnalysisPrompt'));
     assert.match(source, /const INCREMENTAL_RESPONSE_TOKENS = 4096/);
     assert.match(source, /const REVIEW_RESPONSE_TOKENS = 6144/);

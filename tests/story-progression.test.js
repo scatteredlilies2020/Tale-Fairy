@@ -6,6 +6,7 @@ import { storyInput, storyPass, storyPassWithRecovery } from '../extension/bound
 import { emptyCampaign, validCampaignState, campaignPayload, check } from '../extension/campaign-planner.js';
 import { defaultPlannerState, saveState, loadPlannerState } from '../extension/state.js';
 import { mergeProgression } from '../extension/story-progression.js';
+import { resolvePlannerBudgets } from '../extension/planner-budgets.js';
 import { originalUnderstanding } from './helpers/rp-fixtures.js';
 
 // Handwritten model responses test lifecycle and disclosure, not model creativity.
@@ -162,7 +163,7 @@ test('future patches can add and explicitly retire beyond the three-future draft
 });
 
 test('notebook shows private progression and causal conditions separately from guidance', async () => {
-    const scope = vm.createContext({});
+    const scope = vm.createContext({ resolvePlannerBudgets });
     const code = readFileSync(new URL('../extension/index.js', import.meta.url), 'utf8');
     vm.runInContext(code.match(/function workingPlanSummary\([^]*?^}/m)[0], scope);
     const state = (await pass()).state;

@@ -1,14 +1,14 @@
-import { sha256 } from './sha256.js?v=0.20.21';
-import { createStorageMigrationClient, storageMigrationLabel, storageMaintenanceDetails } from './storage-migration.js?v=0.20.21&chat-maintenance=1&world-frame-activities=1';
-import { upgradeChatMetadata } from './chat-maintenance.js?v=0.20.21&effect-migration=1&effect-retention=1&planner-input=1&episode-fields=1&token-budget=1&rp-plot=1&progress=1&response=2&history-budget=1&partial-updates=1&partial-evidence=1&creative=1&follow-through=1&compaction=1&working-plan=1&guidance-preview=1&draft-budget=1&recovery=1&review-checkpoint=1&commit-revision=1&rp-opportunities=1&rp-understanding=1&soft-targets=1&story-map=1&story-goal=2&story-horizons=1&story-progression=1&rp-activities=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&story-lifecycle=1&story-life=1&future-entry=1&persistent-entry=1&autonomous-life=1&request-policy=2&concise-prompts=1&relaxed-conditions=1&rp-departures=1&horizon-links=3&story-director=1&story-structure=1&full-rebuild=1&empty-fields=1&open-scope=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&planner-timeout=1&player-cards=1&no-phase=1&present-future=1&creative-planning=1&fresh-summary=1&world-frame=1&frame-stability=1&rp-world-frame=1&portable-frame=1&genre-frame=1&arc-focus=1&server-jobs=1&saga-hierarchy=1&chapter-labels=1&future-chapters=1&chapter-scope=2&future-cards=1&story-persistence=1&future-controls=1&causal-futures=1&context-guard=1&writer-target=2&writer-fit=1&continuous-guidance=2&compact-cache=1&gemini4=1&nonblocking-injection=1&bounded-retries=1&passive-browsing=1&resource-policy=1&pending-recovery=1&future-notes=1&fork-sdk=1&causal-effects=1&world-initiative=1&model-discovery=2&future-decision-blank=1&weighted-influences=2&future-bridges=1&context-chunks=1&shared-plans=1&bulk-storage=1&chat-maintenance=1&world-frame-activities=1';
+import { sha256 } from './sha256.js?v=0.20.22';
+import { createStorageMigrationClient, storageMigrationLabel, storageMaintenanceDetails } from './storage-migration.js?v=0.20.22&chat-maintenance=1&world-frame-activities=1';
+import { upgradeChatMetadata } from './chat-maintenance.js?v=0.20.22&effect-migration=1&effect-retention=1&planner-input=1&episode-fields=1&token-budget=1&rp-plot=1&progress=1&response=2&history-budget=1&partial-updates=1&partial-evidence=1&creative=1&follow-through=1&compaction=1&working-plan=1&guidance-preview=1&draft-budget=1&recovery=1&review-checkpoint=1&commit-revision=1&rp-opportunities=1&rp-understanding=1&soft-targets=1&story-map=1&story-goal=2&story-horizons=1&story-progression=1&rp-activities=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&story-lifecycle=1&story-life=1&future-entry=1&persistent-entry=1&autonomous-life=1&request-policy=2&concise-prompts=1&relaxed-conditions=1&rp-departures=1&horizon-links=3&story-director=1&story-structure=1&full-rebuild=1&empty-fields=1&open-scope=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&planner-timeout=1&player-cards=1&no-phase=1&present-future=1&creative-planning=1&fresh-summary=1&world-frame=1&frame-stability=1&rp-world-frame=1&portable-frame=1&genre-frame=1&arc-focus=1&server-jobs=1&saga-hierarchy=1&chapter-labels=1&future-chapters=1&chapter-scope=2&future-cards=1&story-persistence=1&future-controls=1&causal-futures=1&context-guard=1&writer-target=2&writer-fit=1&continuous-guidance=2&compact-cache=1&gemini4=1&nonblocking-injection=1&bounded-retries=1&passive-browsing=1&resource-policy=1&pending-recovery=1&future-notes=1&fork-sdk=1&causal-effects=1&world-initiative=1&model-discovery=2&future-decision-blank=1&weighted-influences=2&future-bridges=1&context-chunks=1&shared-plans=1&bulk-storage=1&chat-maintenance=1&world-frame-activities=1';
 import { PROBLEM_LOG_KEY, problemHistory, appendProblem, clearProblems, attemptProblem, attemptProblemDismissed, problemMessage } from './problem-log.js?v=0.20.16';
-import { normalizePlannerContext, plannerContextLimit, plannerInputCapacity, plannerOutputCapacity, plannerModeInputTokens } from './planner-capacity.js?context-guard=1&concise-prompts=1&portable-frame=1&horizon-links=3';
+import { normalizePlannerContext, plannerContextLimit, plannerInputCapacity, plannerOutputCapacity, plannerModeInputTokens } from './planner-capacity.js?context-guard=1&concise-prompts=1&portable-frame=1&horizon-links=3&planner-depth=1';
 import { renderFutureCards } from './future-cards.js?future-cards=1&future-controls=1&causal-futures=1&problem-log=1';
 import { campaignAuthorInstructions, campaignPayloadBudget, campaignUsable, campaignMaterialUsable, campaignWriterUsable, emptyCampaign, validCampaignState, eventPointWire, EVENT_POINTS_FORMAT } from './campaign-planner.js?v=0.14.36&token-budget=1&rp-plot=1&follow-through=1&working-plan=1&rp-understanding=1&soft-targets=1&story-map=1&story-goal=2&story-horizons=1&story-progression=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&story-lifecycle=1&story-life=1&future-entry=1&persistent-entry=1&autonomous-life=1&concise-prompts=1&relaxed-conditions=1&rp-departures=1&horizon-links=3&story-structure=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&player-cards=1&present-future=1&creative-planning=1&world-frame=1&portable-frame=1&chapter-labels=1&future-controls=1&writer-target=2&writer-fit=1&continuous-guidance=2&resource-policy=1&causal-effects=1&world-initiative=1&weighted-influences=2&future-bridges=1&world-frame-activities=1';
 import { directorInput as ownedInput, directorPass as ownedPass, nextPlanRevision, DIRECTOR_SCHEMA as OWNED_SCHEMA, DIRECTOR_SYSTEM as OWNED_SYSTEM, PLANNER_OUTPUT_LIMIT, plannerInputLimit } from './story-director.js?effect-migration=1&effect-retention=1&story-workshop=1&story-horizons=1&story-progression=1&rp-activities=1&story-bridge=1&story-outlook=1&story-throughline=1&story-lifecycle=1&story-life=1&future-entry=1&persistent-entry=1&autonomous-life=1&request-policy=2&concise-prompts=1&relaxed-conditions=1&rp-departures=1&horizon-links=3&story-director=1&story-structure=1&full-rebuild=1&empty-fields=1&open-scope=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&player-cards=1&no-phase=1&present-future=1&creative-planning=1&fresh-summary=1&world-frame=1&frame-stability=1&rp-world-frame=1&portable-frame=1&genre-frame=1&arc-focus=1&saga-hierarchy=1&chapter-labels=1&future-chapters=1&chapter-scope=2&story-persistence=1&future-controls=1&causal-futures=1&writer-target=2&writer-fit=1&continuous-guidance=2&resource-policy=1&causal-effects=1&world-initiative=1&future-decision-blank=1&weighted-influences=2&future-bridges=1&world-frame-activities=1&prose-reading=1';
 import { fitStoryInputBudget, measureStoryInput } from './story-budget.js?follow-through=1&compaction=1&soft-targets=1&story-map=1&story-goal=2&story-horizons=1&story-throughline=1&story-life=1&concise-prompts=1&horizon-links=3&story-structure=1&ensemble-pressure=1&story-cards=1&player-cards=1&creative-planning=1&portable-frame=1&future-controls=1&writer-target=2&writer-fit=1&continuous-guidance=2&resource-policy=1&causal-effects=1&world-initiative=1&weighted-influences=2&future-bridges=1&context-chunks=1&prose-reading=1';
 import { readCampaignContinuity } from './campaign-continuity.js?resource-policy=1&availability=1';
-import { chunkPlannerContext } from './planner-chunks.js?follow-through=1&compaction=1&soft-targets=1&story-map=1&story-goal=2&story-horizons=1&story-throughline=1&story-life=1&concise-prompts=1&horizon-links=3&story-structure=1&ensemble-pressure=1&story-cards=1&player-cards=1&creative-planning=1&portable-frame=1&future-controls=1&writer-target=2&writer-fit=1&continuous-guidance=2&resource-policy=1&causal-effects=1&world-initiative=1&weighted-influences=2&future-bridges=1&context-chunks=1&context-guard=1&prose-reading=1';
+import { chunkPlannerContext } from './planner-chunks.js?follow-through=1&compaction=1&soft-targets=1&story-map=1&story-goal=2&story-horizons=1&story-throughline=1&story-life=1&concise-prompts=1&horizon-links=3&story-structure=1&ensemble-pressure=1&story-cards=1&player-cards=1&creative-planning=1&portable-frame=1&future-controls=1&writer-target=2&writer-fit=1&continuous-guidance=2&resource-policy=1&causal-effects=1&world-initiative=1&weighted-influences=2&future-bridges=1&context-chunks=1&context-guard=1&prose-reading=1&planner-depth=1';
 import { createContinuityAvailabilityMonitor } from './continuity-availability.js';
 // Keep the public registration URL stable so external adapters share this registry.
 import { readEvidenceProviders, evidenceRevisionKey } from './evidence-providers.js?story-lifecycle=1&resource-policy=1&availability=1';
@@ -40,7 +40,7 @@ import { isPlannerTimeoutError, plannerRetryDelay, shouldRetryPlannerError } fro
 import { collectSummarySources } from './summary-context.js?v=0.14.22';
 import { estimateTokenCount } from './token-budget.js?v=0.13.9';
 import { fitPromptToBudget, plannerEvidenceAudit } from './prompt-budget.js?v=0.14.22';
-import { DEFAULT_ROUTINE_INPUT, DEFAULT_REVIEW_INPUT, normalizeInputBudget, plannerBudgets } from './planner-budgets.js?v=0.14.22';
+import { normalizePlanningDepth, plannerBudgets, resolvePlannerBudgets } from './planner-budgets.js?v=0.20.22&concise-prompts=1&portable-frame=1&planner-depth=1';
 import { relevantActors } from './evidence-selection.js?v=0.13.9';
 import { completionText } from './completion-response.js?v=0.14.22';
 import { sampleDirectorSignals } from './director-sampling.js?v=0.13.9';
@@ -62,12 +62,12 @@ import { ActivatedStoryContext, readHostStoryEvidence } from './rp-context.js?st
 import { campaignJobMeta, campaignJobMatches, recoverCampaignJob } from './campaign-jobs.js?server-jobs=1&future-chapters=1&writer-fit=1';
 import { FUTURE_KEY, FUTURE_ATTEMPT_KEY, FUTURE_RECEIPTS_KEY, PLANNING_EPOCH_KEY,
     futureInterval, futureCapacity, futureOptions, futureReceipts, futureForDirector, validFuture, usableFuture } from './future-planner.js?v=0.20.0&future-chapters=1&chapter-labels=1&portable-frame=1&world-frame=1&creative-planning=1&present-future=1&player-cards=1&story-cards=1&ensemble-pressure=1&concise-arcs=1&story-structure=1&relaxed-conditions=1&concise-prompts=1&autonomous-life=1&future-entry=1&story-life=1&story-lifecycle=1&story-horizons=1&story-progression=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&persistent-entry=1&chapter-scope=2&future-cards=1&future-controls=1&causal-futures=1&context-guard=1&writer-target=2&writer-fit=1&resource-policy=1&future-notes=1&fork-sdk=1&causal-effects=1&world-initiative=1&weighted-influences=2&future-bridges=1&world-frame-activities=1';
-import { createFutureHost, serializeActivePlanner } from './future-host.js?v=0.20.0&future-chapters=1&chapter-labels=1&server-jobs=1&portable-frame=1&world-frame=1&creative-planning=1&present-future=1&player-cards=1&story-cards=1&ensemble-pressure=1&concise-arcs=1&story-structure=1&story-director=1&relaxed-conditions=1&concise-prompts=1&autonomous-life=1&future-entry=1&story-life=1&story-lifecycle=1&story-horizons=1&story-progression=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&persistent-entry=1&chapter-scope=2&future-cards=1&future-controls=1&causal-futures=1&context-guard=1&writer-target=2&writer-fit=1&resource-policy=1&pending-recovery=1&future-notes=1&causal-effects=1&world-initiative=1&context-chunks=1&world-frame-activities=1';
+import { createFutureHost, serializeActivePlanner } from './future-host.js?v=0.20.0&future-chapters=1&chapter-labels=1&server-jobs=1&portable-frame=1&world-frame=1&creative-planning=1&present-future=1&player-cards=1&story-cards=1&ensemble-pressure=1&concise-arcs=1&story-structure=1&story-director=1&relaxed-conditions=1&concise-prompts=1&autonomous-life=1&future-entry=1&story-life=1&story-lifecycle=1&story-horizons=1&story-progression=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&persistent-entry=1&chapter-scope=2&future-cards=1&future-controls=1&causal-futures=1&context-guard=1&writer-target=2&writer-fit=1&resource-policy=1&pending-recovery=1&future-notes=1&causal-effects=1&world-initiative=1&context-chunks=1&world-frame-activities=1&planner-depth=1';
 
 const activatedStoryContext = new ActivatedStoryContext();
 
 const EXTENSION_ID = 'living-world-guide';
-const RUNTIME_VERSION = '0.20.21';
+const RUNTIME_VERSION = '0.20.22';
 const PLANNER_SERVER_BASE = '/api/plugins/tale-fairy';
 const PLANNER_BACKEND_PATHS = new Set([
     '/api/backends/chat-completions/generate',
@@ -79,7 +79,10 @@ const PROMPT_KEY = `${EXTENSION_ID}_context`;
 const DIRECT_CUSTOM_CHOICE = '__direct_custom__';
 const DIRECT_OPENROUTER_CHOICE = '__direct_openrouter__';
 const INJECTION_POSITIONS = new Set(['before-main', 'after-main', 'before-character-definitions', 'after-character-definitions', 'before-example-messages', 'after-example-messages', 'before-an', 'after-an', 'before-chat-history', 'after-chat-history', 'before-jailbreak', 'after-jailbreak', 'at-depth']);
-const DEFAULT_SETTINGS = { enabled: true, automaticPlanning: true, earlyReviews: false, writerContextTokens: 2400, setupOutputTokens: 1400, reviewOutputTokens: 900, futureCardTokens: 150, futureEnabled: true, futureInterval: 40, futureCanon: true, futureCapacity: 6, plannerContextTokens: 32768, mode: 'balanced', analysisProfileId: '', analysisSource: 'active', analysisProvider: 'custom', analysisModel: '', analysisUrl: '', analysisSecretId: '', analysisReasoningMode: 'low', analysisTemperature: 1, directSettingsMigrated: false, directCustomModel: '', directCustomUrl: '', directCustomSecretId: '', directOpenRouterModel: '', directOpenRouterUrl: '', directOpenRouterSecretId: '', injectionPosition: 'at-depth', injectionDepth: 1, injectionRole: DEFAULT_INJECTION_ROLE, includeWorldInfo: false, showDirectorNotes: false, recentContextTokens: 6000, messageTokenLimit: 700, maxPromptTokens: 10000, continuityIntegration: true, summaryContextTokens: 1000, fullReviewInterval: DEFAULT_REFRESH_INTERVAL, contextSettingsVersion: 16 };
+const DEFAULT_SETTINGS = { enabled: true, automaticPlanning: true, earlyReviews: false, planningDepth: 'balanced', plannerContextTokens: 0, plannerInputTokens: 0, memoryContextTokens: 0, plannerResponseTokens: 0, writerContextTokens: 2400, futureEnabled: true, futureInterval: 40, futureCanon: true, futureCapacity: 6, mode: 'balanced', analysisProfileId: '', analysisSource: 'active', analysisProvider: 'custom', analysisModel: '', analysisUrl: '', analysisSecretId: '', analysisReasoningMode: 'low', analysisTemperature: 1, directSettingsMigrated: false, directCustomModel: '', directCustomUrl: '', directCustomSecretId: '', directOpenRouterModel: '', directOpenRouterUrl: '', directOpenRouterSecretId: '', injectionPosition: 'at-depth', injectionDepth: 1, injectionRole: DEFAULT_INJECTION_ROLE, includeWorldInfo: false, showDirectorNotes: false, continuityIntegration: true, fullReviewInterval: DEFAULT_REFRESH_INTERVAL, contextSettingsVersion: 17 };
+// Replaced by the derived planner sizes in planner-budgets.js, with each
+// former default. Older migrations still read these values.
+const RETIRED_SIZE_SETTINGS = Object.freeze({ maxPromptTokens: 10000, setupOutputTokens: 1400, reviewOutputTokens: 900, futureCardTokens: 150, recentContextTokens: 6000, messageTokenLimit: 700, summaryContextTokens: 1000, continuityContextTokens: 3500, routineInputTokens: 6000, reviewInputTokens: 14000 });
 let settings = null;
 let analysisPromise = null;
 let campaignSession = null;
@@ -187,8 +190,8 @@ function getSettings() {
     if (previousContextVersion < 7) {
         // Character-based settings cannot represent a provider token budget.
         // Move every existing install to the explicit 12k-token default.
-        settings.messageTokenLimit = Number(settings.messageTokenLimit) || DEFAULT_SETTINGS.messageTokenLimit;
-        settings.maxPromptTokens = Number(settings.maxPromptTokens) || DEFAULT_SETTINGS.maxPromptTokens;
+        settings.messageTokenLimit = Number(settings.messageTokenLimit) || RETIRED_SIZE_SETTINGS.messageTokenLimit;
+        settings.maxPromptTokens = Number(settings.maxPromptTokens) || RETIRED_SIZE_SETTINGS.maxPromptTokens;
         settings.continuityContextTokens = Number(settings.continuityContextTokens) || 3500;
         delete settings.messageCharLimit;
         delete settings.maxPromptChars;
@@ -200,7 +203,7 @@ function getSettings() {
         // length. Replace it with a bounded raw-recency token allocation;
         // persistent summaries and relevance retrieval use the remaining
         // planner budget independently.
-        settings.recentContextTokens = Number(settings.recentContextTokens) || DEFAULT_SETTINGS.recentContextTokens;
+        settings.recentContextTokens = Number(settings.recentContextTokens) || RETIRED_SIZE_SETTINGS.recentContextTokens;
         delete settings.messageWindow;
         settings.contextSettingsVersion = 8;
     }
@@ -209,7 +212,7 @@ function getSettings() {
         // layer. Preserve any larger old allocation while moving the setting
         // to its provider-neutral token budget.
         settings.summaryContextTokens = Math.max(
-            DEFAULT_SETTINGS.summaryContextTokens,
+            RETIRED_SIZE_SETTINGS.summaryContextTokens,
             Number(settings.summaryContextTokens) || 0,
             Number(settings.continuityContextTokens) || 0,
         );
@@ -230,7 +233,7 @@ function getSettings() {
         settings.contextSettingsVersion = 11;
     }
     if (previousContextVersion > 0 && previousContextVersion < 12) {
-        if (Number(settings.routineInputTokens) === 10000) settings.routineInputTokens = DEFAULT_ROUTINE_INPUT;
+        if (Number(settings.routineInputTokens) === 10000) settings.routineInputTokens = RETIRED_SIZE_SETTINGS.routineInputTokens;
     }
     // Move the former default to the modestly larger soft input target once;
     // preserve smaller custom targets and any later choice to return to 8,000.
@@ -241,6 +244,21 @@ function getSettings() {
     if (previousContextVersion > 0 && previousContextVersion < 16) {
         if (Number(settings.futureCapacity) === 10) settings.futureCapacity = DEFAULT_SETTINGS.futureCapacity;
         if (settings.analysisReasoningMode === 'auto') settings.analysisReasoningMode = DEFAULT_SETTINGS.analysisReasoningMode;
+    }
+    if (previousContextVersion < 17) {
+        // Planner sizes are derived now. Former defaults become automatic (0)
+        // and deliberate input or memory sizes move to the matching override.
+        // Custom response and recent-chat targets have no equivalent.
+        const legacyInput = Math.floor(Number(settings.maxPromptTokens));
+        const legacyMemory = Math.floor(Number(settings.summaryContextTokens));
+        // The v7 continuity default was folded into the memory budget for every
+        // install by the v9 step, so 3,500 was never a deliberate choice either.
+        const formerMemory = [RETIRED_SIZE_SETTINGS.summaryContextTokens, RETIRED_SIZE_SETTINGS.continuityContextTokens];
+        if (legacyInput > 0 && legacyInput !== RETIRED_SIZE_SETTINGS.maxPromptTokens) settings.plannerInputTokens = legacyInput;
+        if (legacyMemory > 0 && !formerMemory.includes(legacyMemory)) settings.memoryContextTokens = legacyMemory;
+        // The former 32,768 default window is what Auto resolves to.
+        if (Number(settings.plannerContextTokens) === 32768) settings.plannerContextTokens = 0;
+        for (const key of Object.keys(RETIRED_SIZE_SETTINGS)) delete settings[key];
     }
     settings.plannerContextTokens = normalizePlannerContext(settings.plannerContextTokens);
     settings.contextSettingsVersion = DEFAULT_SETTINGS.contextSettingsVersion;
@@ -265,13 +283,11 @@ function getSettings() {
     settings.analysisReasoningMode = normalizeReasoningMode(settings.analysisReasoningMode);
     if (settings.analysisReasoningMode === 'default') settings.analysisReasoningMode = 'auto';
     settings.analysisTemperature = normalizePlannerTemperature(settings.analysisTemperature);
-    settings.maxPromptTokens = Math.max(1, Math.floor(Number(settings.maxPromptTokens) || DEFAULT_SETTINGS.maxPromptTokens));
-    settings.summaryContextTokens = Math.max(0, Math.floor(Number(settings.summaryContextTokens) || 0));
-    for (const key of ['writerContextTokens', 'setupOutputTokens', 'reviewOutputTokens', 'futureCardTokens']) {
-        settings[key] = Math.max(1, Math.floor(Number(settings[key]) || DEFAULT_SETTINGS[key]));
+    settings.planningDepth = normalizePlanningDepth(settings.planningDepth);
+    for (const key of ['plannerInputTokens', 'memoryContextTokens', 'plannerResponseTokens']) {
+        settings[key] = Math.max(0, Math.floor(Number(settings[key]) || 0));
     }
-    settings.routineInputTokens = normalizeInputBudget(settings.routineInputTokens, DEFAULT_ROUTINE_INPUT);
-    settings.reviewInputTokens = normalizeInputBudget(settings.reviewInputTokens, DEFAULT_REVIEW_INPUT);
+    settings.writerContextTokens = Math.max(1, Math.floor(Number(settings.writerContextTokens) || DEFAULT_SETTINGS.writerContextTokens));
     return settings;
 }
 
@@ -537,7 +553,8 @@ function analysisBudgetEnvelope(incremental) {
 }
 
 async function buildTokenBudgetedAnalysisPrompt(messages, state, note, bootstrap, options) {
-    const tokenBudget = Math.max(options.incremental ? 6000 : 9000, Math.min(30000, Number(options.maxPromptTokens) || DEFAULT_SETTINGS.maxPromptTokens));
+    const tokenBudget = Math.max(options.incremental ? 6000 : 9000, Math.min(30000,
+        Number(options.maxPromptTokens) || resolvePlannerBudgets(getSettings()).input));
     const context = currentContext();
     const historyCache = new Map(); // One transcript-bound cache per fit, never across turns.
     return fitPromptToBudget({
@@ -1040,6 +1057,8 @@ function readCampaignSnapshot() {
     if (attempt?.chatId === chatId && attempt.referenceHash === legacyPlotInputKey(chatId, [], inputs)) {
         attempt = { ...attempt, referenceHash };
     }
+    // One resolved budget sizes this pass. A rebuild reads more of the story.
+    const budgets = resolvePlannerBudgets(s);
     const snapshot = { state: state.campaignPreparation || emptyCampaign(), messages: accepted, chatId, replacement, rebuild,
         enabled: s.enabled, attempt,
         playerNames: [...new Set([context.name1, ...accepted.filter(m => m.is_user).map(m => m.name)]
@@ -1052,9 +1071,9 @@ function readCampaignSnapshot() {
         continuity, evidence,
         continuityEnabled: s.continuityIntegration !== false && !replacement && context.chatMetadata?.taleFairyEvidence !== 'off',
         evidenceKey: evidenceRevisionKey(evidence),
-        continuityTokens: s.summaryContextTokens ?? 1000,
-        inputBudget: plannerInputLimit(Number(s.maxPromptTokens) || 10000),
-        writerTarget: s.writerContextTokens || 2400, setupOutputTarget: s.setupOutputTokens || 1400, reviewOutputTarget: s.reviewOutputTokens || 900,
+        continuityTokens: budgets.memory,
+        inputBudget: plannerInputLimit(rebuild ? budgets.rebuildInput : budgets.input),
+        writerTarget: budgets.writer, setupOutputTarget: budgets.response.setup, reviewOutputTarget: budgets.response.review,
     };
     snapshot.futureCards = s.futureEnabled === true ? futureForDirector(context.chatMetadata?.[FUTURE_KEY], snapshot,
         campaignFingerprint, futureReceipts(context.chatMetadata, snapshot, campaignFingerprint), futureOptions(s)) : [];
@@ -1208,7 +1227,7 @@ async function runCampaignAnalysis(work) {
             const meta = !contextReading && schema.name.startsWith('tale_fairy_story_director_')
                 ? campaignJobMeta(snapshot, attempt, input, campaignFingerprint) : null;
             return requestAnalysisOnce(prompt, signal, meta, {
-                onProgress: showCampaignPhase,
+                onProgress: showCampaignPhase, inputBudget: snapshot.inputBudget,
                 singleShot: true, gatedActive: true, systemPrompt, schema, responseTokens: contextReading ? responseTokens : PLANNER_OUTPUT_LIMIT, parseResponse: campaignCompletion,
                 label: contextReading ? 'planner context reading' : 'campaign preparation', cacheNamespace: contextReading ? schema.name : `campaign-v15:${OWNED_SCHEMA.name}`,
             });
@@ -2948,7 +2967,11 @@ async function requestAnalysisOnce(prompt, externalSignal, detachedMeta = null, 
             // model or connection profile. Those routes use the local reserve.
             const counter = model.active && typeof context.getTokenCountAsync === 'function'
                 ? context.getTokenCountAsync.bind(context) : null;
-            const inputLimit = plannerInputCapacity(plannerInputLimit(Number(getSettings().maxPromptTokens) || 10000), outputReserve, contextLimit);
+            // The snapshot that built this prompt sets its sizing target; callers
+            // without one use the automatic size.
+            const inputBudget = Number(requestSpec.inputBudget) > 0 ? Number(requestSpec.inputBudget)
+                : resolvePlannerBudgets(getSettings(), { providerContext }).input;
+            const inputLimit = plannerInputCapacity(plannerInputLimit(inputBudget), outputReserve, contextLimit);
             const fitted = await waitForAbortable(fitStoryInputBudget(prompt, systemPrompt, schema, inputLimit, counter, { softTarget: true }), controller.signal);
             // Required reference and fresh play may exceed the sizing target,
             // but the complete input and visible output must fit the window.
@@ -3148,6 +3171,7 @@ async function requestAnalysis(prompt, externalSignal, detachedMeta, recovery = 
     // window, not the number of mandatory reporting boards or thinking depth.
     return requestAnalysisOnce(prompt, externalSignal, detachedMeta, {
         responseTokens: fullContextPass ? (bootstrapScan ? REBUILD_RESPONSE_TOKENS : REVIEW_RESPONSE_TOKENS) : INCREMENTAL_RESPONSE_TOKENS,
+        inputBudget: detachedMeta?.plannerInputBudget,
         systemPrompt: WORLD_PLANNER_SYSTEM,
         reasoningMode: 'off',
         compactOutput: true,
@@ -3186,8 +3210,8 @@ export async function analyzeNow({ note = null, force = false, messages = null, 
         fullContextPass: pass.fullContextPass, bootstrapScan: pass.bootstrapScan,
         // UI changes do not restart a request; actual provider/budget changes do.
         settings: Object.fromEntries(['analysisSource', 'analysisProvider', 'analysisProfileId', 'analysisModel', 'analysisUrl',
-            'analysisSecretId', 'analysisReasoningMode', 'analysisTemperature', 'maxPromptTokens', 'plannerContextTokens', 'routineInputTokens',
-            'reviewInputTokens', 'recentContextTokens', 'summaryContextTokens', 'messageTokenLimit', 'continuityIntegration']
+            'analysisSecretId', 'analysisReasoningMode', 'analysisTemperature', 'planningDepth', 'plannerContextTokens', 'plannerInputTokens',
+            'memoryContextTokens', 'plannerResponseTokens', 'continuityIntegration']
             .map(key => [key, s[key]])),
     });
     let previousAnalysisPromise = null;
@@ -3286,7 +3310,7 @@ export async function analyzeNow({ note = null, force = false, messages = null, 
         showAnalysisPhase(`Building ${Number(plannerMaxPromptTokens).toLocaleString()}-token ${fullContextPass ? 'full' : 'incremental'} planner input`, runId, startedAt);
         // Kept with run metadata so detached recovery retains the same proof.
         analysisSelection.plotInputsKey = plotInputKey(chatId, [], generationInputs(context, current));
-        const plannerPrompt = await buildTokenBudgetedAnalysisPrompt(chat, current, noteInstruction(userNote), bootstrap, { storyEvidence, recentContextTokens: plannerRecentContextTokens, messageTokenLimit: s.messageTokenLimit, summaryContextTokens: plannerSummaryContextTokens, summarySources, bootstrapScan, fullRebuild: rebuild, incremental: !fullContextPass, maxPromptTokens: plannerMaxPromptTokens, variationNonce });
+        const plannerPrompt = await buildTokenBudgetedAnalysisPrompt(chat, current, noteInstruction(userNote), bootstrap, { storyEvidence, recentContextTokens: plannerRecentContextTokens, summaryContextTokens: plannerSummaryContextTokens, summarySources, bootstrapScan, fullRebuild: rebuild, incremental: !fullContextPass, maxPromptTokens: plannerMaxPromptTokens, variationNonce });
         plannerTranscriptHead = transcriptHeadFromPrompt(plannerPrompt);
         lastSummaryAudit = plannerEvidenceAudit(plannerPrompt, summarySources, {
             fixedEnvelope: analysisBudgetEnvelope(!fullContextPass),
@@ -3304,6 +3328,7 @@ export async function analyzeNow({ note = null, force = false, messages = null, 
             rebuild,
             fullContextPass,
             bootstrapScan,
+            plannerInputBudget: plannerMaxPromptTokens,
             mode: current.mode,
             plannerSeed: variationNonce,
             analysisSelection,
@@ -3478,6 +3503,7 @@ function workingPlanSummary(preparation, targets = {}) {
     if (!plan) return '';
     if (plan.storyStructure) {
         const map = plan.storyStructure, rows = new Map(map.nodes.map(node => [node.id, node]));
+        const budgets = resolvePlannerBudgets(targets);
         return [
             `STORY DIRECTION\n${plan.direction}`,
             ...(map.foundation ? [
@@ -3494,7 +3520,7 @@ function workingPlanSummary(preparation, targets = {}) {
                 + `${node.links.length ? `\nRelated: ${node.links.map(id => rows.get(id)?.title).join('; ')}` : ''}`),
             `PUBLIC CONTEXT · ${map.selection.length} selected story concern(s). The outgoing preview shows the actual writer packet.`,
             `REVIEW INTERVAL · ${targets.fullReviewInterval || 12} accepted AI replies. Model suggestion ${map.reviewAfter} is advisory; early signals are opt-in. Last completed guidance remains available while preparation updates; current play takes precedence.`,
-            `SOFT TARGETS · Input ${targets.maxPromptTokens || 10000}; setup response ${targets.setupOutputTokens || 1400}; review response ${targets.reviewOutputTokens || 900}; writer ${targets.writerContextTokens || 2400} tokens. Complete valid content is retained above targets. Archives remain local.`,
+            `SOFT TARGETS · ${budgets.depth} depth · Input ${budgets.input} (${budgets.rebuildInput} for a Full rebuild); memory ${budgets.memory}; setup response ${budgets.response.setup}; review response ${budgets.response.review}; writer ${budgets.writer} tokens. Complete valid content is retained above targets. Archives remain local.`,
         ].join('\n\n');
     }
     return [
@@ -3967,21 +3993,18 @@ async function mountUI() {
     root.querySelector('[data-setting="model"]').value = s.analysisModel;
     root.querySelector('[data-setting="url"]').value = s.analysisUrl;
     root.querySelector('[data-setting="continuity"]').checked = Boolean(s.continuityIntegration);
-    root.querySelector('[data-setting="recent-budget"]').value = s.recentContextTokens;
-    root.querySelector('[data-setting="summary-budget"]').value = s.summaryContextTokens;
-    root.querySelector('[data-setting="budget"]').value = s.maxPromptTokens;
-    for (const [control, key] of [['writer-target', 'writerContextTokens'], ['setup-output-target', 'setupOutputTokens'], ['review-output-target', 'reviewOutputTokens'], ['future-card-target', 'futureCardTokens']]) {
+    for (const [control, key] of [['writer-target', 'writerContextTokens'], ['planner-input', 'plannerInputTokens'], ['memory-context', 'memoryContextTokens'], ['planner-response', 'plannerResponseTokens']]) {
         const field = root.querySelector(`[data-setting="${control}"]`);
         if (field) field.value = s[key];
     }
+    const planningDepth = root.querySelector('[data-setting="planning-depth"]');
+    if (planningDepth) planningDepth.value = s.planningDepth;
     for (const [control, key] of [['automatic-planning', 'automaticPlanning'], ['early-reviews', 'earlyReviews']]) {
         const field = root.querySelector(`[data-setting="${control}"]`);
         if (field) field.checked = s[key] === true;
     }
 
     root.querySelector('[data-setting="planner-context"]').value = s.plannerContextTokens;
-    root.querySelector('[data-setting="routine-budget"]').value = s.routineInputTokens;
-    root.querySelector('[data-setting="review-budget"]').value = s.reviewInputTokens;
     root.querySelector('[data-setting="injection-position"]').value = s.injectionPosition;
     root.querySelector('[data-setting="injection-depth"]').value = s.injectionDepth;
     root.querySelector('[data-setting="injection-role"]').value = s.injectionRole;
@@ -4044,11 +4067,9 @@ async function mountUI() {
     for (const [control, key] of [['automatic-planning', 'automaticPlanning'], ['early-reviews', 'earlyReviews']]) {
         root.querySelector(`[data-setting="${control}"]`)?.addEventListener('change', e => { s[key] = e.target.checked; save(); });
     }
-    for (const [control, key] of [['writer-target', 'writerContextTokens'], ['setup-output-target', 'setupOutputTokens'], ['review-output-target', 'reviewOutputTokens'], ['future-card-target', 'futureCardTokens']]) {
-        root.querySelector(`[data-setting="${control}"]`)?.addEventListener('change', e => {
-            s[key] = Math.max(1, Math.floor(Number(e.target.value) || DEFAULT_SETTINGS[key])); e.target.value = s[key]; save(); renderBoard();
-        });
-    }
+    root.querySelector('[data-setting="writer-target"]').addEventListener('change', e => {
+        s.writerContextTokens = Math.max(1, Math.floor(Number(e.target.value) || DEFAULT_SETTINGS.writerContextTokens)); e.target.value = s.writerContextTokens; save(); renderBoard();
+    });
     root.querySelector('[data-setting="future-enabled"]').addEventListener('change', e => {
         s.futureEnabled = e.target.checked; save();
         if (!s.futureEnabled) void disableFuturePlanning();
@@ -4066,12 +4087,13 @@ async function mountUI() {
     root.querySelector('[data-setting="full-review-interval"]').addEventListener('change', e => { s.fullReviewInterval = campaignMode()
         ? Math.max(1, Math.floor(Number(e.target.value) || DEFAULT_REFRESH_INTERVAL))
         : normalizePlannerSchedule({ refreshInterval: e.target.value }).refreshInterval; e.target.value = s.fullReviewInterval; save(); });
-    root.querySelector('[data-setting="recent-budget"]').addEventListener('change', e => { invalidatePlanner(); s.recentContextTokens = Math.max(1000, Math.min(12000, Number(e.target.value) || DEFAULT_SETTINGS.recentContextTokens)); e.target.value = s.recentContextTokens; save(); });
-    root.querySelector('[data-setting="summary-budget"]').addEventListener('change', e => { s.summaryContextTokens = Math.max(0, Math.floor(Number(e.target.value) || 0)); e.target.value = s.summaryContextTokens; save(); });
-    root.querySelector('[data-setting="budget"]').addEventListener('change', e => { s.maxPromptTokens = Math.max(1, Math.floor(Number(e.target.value) || DEFAULT_SETTINGS.maxPromptTokens)); e.target.value = s.maxPromptTokens; save(); });
+    // Input, window and depth size planner requests, so they restart in-flight
+    // work. Memory and response targets are soft: a paid response still finishes.
+    root.querySelector('[data-setting="planning-depth"]').addEventListener('change', e => { invalidatePlanner(); s.planningDepth = normalizePlanningDepth(e.target.value); e.target.value = s.planningDepth; save(); });
     root.querySelector('[data-setting="planner-context"]').addEventListener('change', e => { invalidatePlanner(); s.plannerContextTokens = normalizePlannerContext(e.target.value); e.target.value = s.plannerContextTokens; save(); });
-    for (const [key, setting, fallback] of [['routine-budget', 'routineInputTokens', DEFAULT_ROUTINE_INPUT], ['review-budget', 'reviewInputTokens', DEFAULT_REVIEW_INPUT]]) {
-        root.querySelector(`[data-setting="${key}"]`).addEventListener('change', e => { invalidatePlanner(); s[setting] = normalizeInputBudget(e.target.value, fallback); e.target.value = s[setting]; save(); });
+    root.querySelector('[data-setting="planner-input"]').addEventListener('change', e => { invalidatePlanner(); s.plannerInputTokens = Math.max(0, Math.floor(Number(e.target.value) || 0)); e.target.value = s.plannerInputTokens; save(); });
+    for (const [control, key] of [['memory-context', 'memoryContextTokens'], ['planner-response', 'plannerResponseTokens']]) {
+        root.querySelector(`[data-setting="${control}"]`).addEventListener('change', e => { s[key] = Math.max(0, Math.floor(Number(e.target.value) || 0)); e.target.value = s[key]; save(); });
     }
     root.querySelector('[data-setting="injection-position"]').addEventListener('change', e => { s.injectionPosition = e.target.value; save(); });
     root.querySelector('[data-setting="injection-depth"]').addEventListener('change', e => { s.injectionDepth = Math.min(100, Math.max(0, Number(e.target.value) || 0)); e.target.value = s.injectionDepth; save(); });
@@ -4161,6 +4183,14 @@ function startUIMounting() {
     attemptMount();
 }
 
+// The panel states the sizes the window and depth produce, overrides included.
+// A provider limit is not looked up here; the request path applies a smaller one.
+function plannerBudgetSummary(settings) {
+    const budgets = resolvePlannerBudgets(settings);
+    const count = value => Number(value).toLocaleString();
+    return `Planner sizes at ${budgets.depth} depth: about ${count(budgets.input)} input tokens per pass (${count(budgets.rebuildInput)} for a Full rebuild), of which up to ${count(budgets.memory)} are memory. Responses aim for ${count(budgets.response.review)} tokens (${count(budgets.response.setup)} for a fresh plan).`;
+}
+
 function refreshControls(root = document.querySelector(`#${EXTENSION_ID}-settings`)) {
     if (!root) return;
     const s = getSettings();
@@ -4176,11 +4206,6 @@ function refreshControls(root = document.querySelector(`#${EXTENSION_ID}-setting
     root.querySelector('[data-setting="url"]').value = s.analysisUrl;
     root.querySelector('[data-setting="continuity"]').checked = Boolean(s.continuityIntegration);
     const campaign = campaignMode();
-    for (const key of ['recent-budget', 'routine-budget', 'review-budget']) {
-        const control = root.querySelector(`[data-setting="${key}"]`);
-        control.closest('label').hidden = campaign;
-        control.disabled = campaign;
-    }
     const reviewInterval = root.querySelector('[data-setting="full-review-interval"]');
     const futureEnabled = root.querySelector('[data-setting="future-enabled"]');
     if (futureEnabled) futureEnabled.checked = s.futureEnabled !== false;
@@ -4195,21 +4220,21 @@ function refreshControls(root = document.querySelector(`#${EXTENSION_ID}-setting
     reviewInterval.value = s.fullReviewInterval;
     const campaignHelp = root.querySelector('[data-role="campaign-budget-help"]');
     if (campaignHelp) campaignHelp.hidden = !campaign;
-    root.querySelector('[data-setting="recent-budget"]').value = s.recentContextTokens;
-    root.querySelector('[data-setting="summary-budget"]').value = s.summaryContextTokens;
-    root.querySelector('[data-setting="budget"]').value = s.maxPromptTokens;
-    for (const [control, key] of [['writer-target', 'writerContextTokens'], ['setup-output-target', 'setupOutputTokens'], ['review-output-target', 'reviewOutputTokens'], ['future-card-target', 'futureCardTokens']]) {
+    for (const [control, key] of [['writer-target', 'writerContextTokens'], ['planner-input', 'plannerInputTokens'], ['memory-context', 'memoryContextTokens'], ['planner-response', 'plannerResponseTokens']]) {
         const field = root.querySelector(`[data-setting="${control}"]`);
         if (field) field.value = s[key];
     }
+    const planningDepth = root.querySelector('[data-setting="planning-depth"]');
+    if (planningDepth) planningDepth.value = s.planningDepth;
+    // Derived sizes are opaque unless the panel states them.
+    const budgetSummary = root.querySelector('[data-role="planner-budgets"]');
+    if (budgetSummary) budgetSummary.textContent = plannerBudgetSummary(s);
     for (const [control, key] of [['automatic-planning', 'automaticPlanning'], ['early-reviews', 'earlyReviews']]) {
         const field = root.querySelector(`[data-setting="${control}"]`);
         if (field) field.checked = s[key] === true;
     }
 
     root.querySelector('[data-setting="planner-context"]').value = s.plannerContextTokens;
-    root.querySelector('[data-setting="routine-budget"]').value = s.routineInputTokens;
-    root.querySelector('[data-setting="review-budget"]').value = s.reviewInputTokens;
     root.querySelector('[data-setting="injection-position"]').value = s.injectionPosition;
     root.querySelector('[data-setting="injection-depth"]').value = s.injectionDepth;
     root.querySelector('[data-setting="injection-role"]').value = s.injectionRole;

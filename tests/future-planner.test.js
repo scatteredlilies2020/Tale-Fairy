@@ -609,7 +609,8 @@ test('manual-only mode prevents automatic future jobs but preserves explicit upd
 
 test('custom count and per-card response targets are advisory and complete excess cards are preserved', async () => {
     const h = harness(async () => reply(Array.from({ length: 18 }, (_, i) => card(`f1-${i}`))));
-    h.settings.futureCapacity = 17; h.settings.futureCardTokens = 300;
+    // One routine response target keeps the per-card share in proportion: 1,800 / 6 = 300.
+    h.settings.futureCapacity = 17; h.settings.plannerResponseTokens = 1800;
     assert.equal((await h.host.run()).accepted, true);
     assert.equal(h.metadata[f.FUTURE_KEY].cards.length, 18);
     assert.equal(JSON.parse(h.calls[0][0]).response_target_tokens, 5100);
@@ -619,7 +620,7 @@ test('changing size targets while a future response runs preserves the paid resu
     let release;
     const h = harness(() => new Promise(resolve => { release = resolve; }));
     const work = h.host.run(); await until(() => release);
-    h.settings.futureCapacity = 2; h.settings.futureCardTokens = 500;
+    h.settings.futureCapacity = 2; h.settings.plannerResponseTokens = 3000;
     release(reply([card()]));
     assert.equal((await work).accepted, true);
     assert.equal(h.calls.length, 1);
