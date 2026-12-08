@@ -1,6 +1,6 @@
-import { sha256 } from './sha256.js?v=0.20.23';
-import { createStorageMigrationClient, storageMigrationLabel, storageMaintenanceDetails } from './storage-migration.js?v=0.20.23&chat-maintenance=1&world-frame-activities=1';
-import { upgradeChatMetadata } from './chat-maintenance.js?v=0.20.23&effect-migration=1&effect-retention=1&planner-input=1&episode-fields=1&token-budget=1&rp-plot=1&progress=1&response=2&history-budget=1&partial-updates=1&partial-evidence=1&creative=1&follow-through=1&compaction=1&working-plan=1&guidance-preview=1&draft-budget=1&recovery=1&review-checkpoint=1&commit-revision=1&rp-opportunities=1&rp-understanding=1&soft-targets=1&story-map=1&story-goal=2&story-horizons=1&story-progression=1&rp-activities=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&story-lifecycle=1&story-life=1&future-entry=1&persistent-entry=1&autonomous-life=1&request-policy=2&concise-prompts=1&relaxed-conditions=1&rp-departures=1&horizon-links=3&story-director=1&story-structure=1&full-rebuild=1&empty-fields=1&open-scope=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&planner-timeout=1&player-cards=1&no-phase=1&present-future=1&creative-planning=1&fresh-summary=1&world-frame=1&frame-stability=1&rp-world-frame=1&portable-frame=1&genre-frame=1&arc-focus=1&server-jobs=1&saga-hierarchy=1&chapter-labels=1&future-chapters=1&chapter-scope=2&future-cards=1&story-persistence=1&future-controls=1&causal-futures=1&context-guard=1&writer-target=2&writer-fit=1&continuous-guidance=2&compact-cache=1&gemini4=1&nonblocking-injection=1&bounded-retries=1&passive-browsing=1&resource-policy=1&pending-recovery=1&future-notes=1&fork-sdk=1&causal-effects=1&world-initiative=1&model-discovery=2&future-decision-blank=1&weighted-influences=2&future-bridges=1&context-chunks=1&shared-plans=1&bulk-storage=1&chat-maintenance=1&world-frame-activities=1';
+import { sha256 } from './sha256.js?v=0.20.24';
+import { createStorageMigrationClient, storageMigrationLabel, storageMaintenanceDetails } from './storage-migration.js?v=0.20.24&chat-maintenance=1&world-frame-activities=1';
+import { upgradeChatMetadata } from './chat-maintenance.js?v=0.20.24&effect-migration=1&effect-retention=1&planner-input=1&episode-fields=1&token-budget=1&rp-plot=1&progress=1&response=2&history-budget=1&partial-updates=1&partial-evidence=1&creative=1&follow-through=1&compaction=1&working-plan=1&guidance-preview=1&draft-budget=1&recovery=1&review-checkpoint=1&commit-revision=1&rp-opportunities=1&rp-understanding=1&soft-targets=1&story-map=1&story-goal=2&story-horizons=1&story-progression=1&rp-activities=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&story-lifecycle=1&story-life=1&future-entry=1&persistent-entry=1&autonomous-life=1&request-policy=2&concise-prompts=1&relaxed-conditions=1&rp-departures=1&horizon-links=3&story-director=1&story-structure=1&full-rebuild=1&empty-fields=1&open-scope=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&planner-timeout=1&player-cards=1&no-phase=1&present-future=1&creative-planning=1&fresh-summary=1&world-frame=1&frame-stability=1&rp-world-frame=1&portable-frame=1&genre-frame=1&arc-focus=1&server-jobs=1&saga-hierarchy=1&chapter-labels=1&future-chapters=1&chapter-scope=2&future-cards=1&story-persistence=1&future-controls=1&causal-futures=1&context-guard=1&writer-target=2&writer-fit=1&continuous-guidance=2&compact-cache=1&gemini4=1&nonblocking-injection=1&bounded-retries=1&passive-browsing=1&resource-policy=1&pending-recovery=1&future-notes=1&fork-sdk=1&causal-effects=1&world-initiative=1&model-discovery=2&future-decision-blank=1&weighted-influences=2&future-bridges=1&context-chunks=1&shared-plans=1&bulk-storage=1&chat-maintenance=1&world-frame-activities=1';
 import { PROBLEM_LOG_KEY, problemHistory, appendProblem, clearProblems, attemptProblem, attemptProblemDismissed, problemMessage } from './problem-log.js?v=0.20.16';
 import { normalizePlannerContext, plannerContextLimit, plannerInputCapacity, plannerOutputCapacity, plannerModeInputTokens } from './planner-capacity.js?context-guard=1&concise-prompts=1&portable-frame=1&horizon-links=3&planner-depth=1';
 import { renderFutureCards } from './future-cards.js?future-cards=1&future-controls=1&causal-futures=1&problem-log=1';
@@ -40,7 +40,7 @@ import { isPlannerTimeoutError, plannerRetryDelay, shouldRetryPlannerError } fro
 import { collectSummarySources } from './summary-context.js?v=0.14.22';
 import { estimateTokenCount } from './token-budget.js?v=0.13.9';
 import { fitPromptToBudget, plannerEvidenceAudit } from './prompt-budget.js?v=0.14.22';
-import { normalizePlanningDepth, plannerBudgets, resolvePlannerBudgets } from './planner-budgets.js?v=0.20.23&concise-prompts=1&portable-frame=1&planner-depth=1';
+import { normalizePlanningDepth, plannerBudgets, resolvePlannerBudgets } from './planner-budgets.js?v=0.20.24&concise-prompts=1&portable-frame=1&planner-depth=1';
 import { relevantActors } from './evidence-selection.js?v=0.13.9';
 import { completionText } from './completion-response.js?v=0.14.22';
 import { sampleDirectorSignals } from './director-sampling.js?v=0.13.9';
@@ -67,7 +67,7 @@ import { createFutureHost, serializeActivePlanner } from './future-host.js?v=0.2
 const activatedStoryContext = new ActivatedStoryContext();
 
 const EXTENSION_ID = 'living-world-guide';
-const RUNTIME_VERSION = '0.20.23';
+const RUNTIME_VERSION = '0.20.24';
 const PLANNER_SERVER_BASE = '/api/plugins/tale-fairy';
 const PLANNER_BACKEND_PATHS = new Set([
     '/api/backends/chat-completions/generate',
@@ -1371,19 +1371,37 @@ function campaignWriterState(state, messages, context = currentContext()) {
 
 // Writer-side background links. A connection to saved future chapters must not
 // depend on a planner call succeeding. Each link is assembled from the chapter's
-// own saved text as a low-weight ambient mention. The saved plan is never
-// rewritten; only the writer packet receives the links.
-function localFutureBridges(cards, limit = 2) {
+// own saved text and reads like any other story connection. The saved plan is
+// never rewritten; only the writer packet receives the links.
+
+// One draw per reply position in the chat. Swipes and regenerations of the
+// same reply share it, so a retry keeps its links; each new reply draws again.
+// The count is random as well: often none, usually one chapter, now and then
+// two. Which chapters is random too.
+function backgroundLinkRoll(chatId, messages) {
+    const hash = sha256(JSON.stringify([String(chatId || ''), messages.length, fingerprintMessages(messages)]));
+    const draw = parseInt(hash.slice(0, 8), 16) / 0x100000000;
+    return { count: draw < 0.45 ? 0 : draw < 0.9 ? 1 : 2, seed: hash.slice(8) };
+}
+
+function pickBackgroundCards(cards, seed, limit = 1) {
+    const rank = new Map(cards.map(card => [card.id, sha256(`${seed}:${card.id}`)]));
+    return cards.filter(card => rank.has(card.id))
+        .sort((left, right) => rank.get(left.id) < rank.get(right.id) ? -1 : rank.get(left.id) > rank.get(right.id) ? 1 : 0)
+        .slice(0, limit);
+}
+
+function localFutureBridges(cards) {
     const clip = (value, max) => String(value ?? '').trim().slice(0, max);
-    return (Array.isArray(cards) ? cards : []).filter(card => card && typeof card.id === 'string' && card.id).slice(0, limit).map(card => {
+    return (Array.isArray(cards) ? cards : []).filter(card => card && typeof card.id === 'string' && card.id).map(card => {
         const premise = clip(card.premise, 300);
         const pressure = clip((Array.isArray(card.pressures) ? card.pressures : []).map(item => item?.pressure).find(Boolean), 200) || premise;
         return {
             futureId: card.id, title: clip(card.title, 160) || premise,
-            basis: 'Background only: a saved possibility for a later chapter, not yet reviewed against current play.',
-            opening: clip(card.transition, 300) || premise,
-            effects: [{ label: 'Background mention', weight: 1,
-                scope: 'Talk, rumour or news about the subject; none of its events happen yet', pressure }],
+            basis: `A later chapter taking shape beyond the current scene: ${premise}`,
+            opening: clip(card.transition, 300) || 'Its subject can surface in everyday talk before anything from it happens.',
+            effects: [{ label: 'Hint at it if possible, like background noise', weight: 1,
+                scope: 'Background noise: talk, rumour or news about the subject; none of its events have happened yet', pressure }],
         };
     });
 }
@@ -1395,9 +1413,11 @@ function withLocalFutureBridges(state) {
             ? state.campaignPreparation.workingPlan?.storyStructure : null;
         if (!structure || structure.bridges?.length || s.futureBackground !== true || s.futureEnabled !== true) return state;
         const context = currentContext(), snapshot = readCampaignSnapshot();
+        const roll = backgroundLinkRoll(snapshot.chatId, snapshot.messages);
+        if (!roll.count) return state;
         const cards = futureForDirector(context.chatMetadata?.[FUTURE_KEY], snapshot, campaignFingerprint,
             futureReceipts(context.chatMetadata, snapshot, campaignFingerprint, true), futureOptions(s));
-        const bridges = localFutureBridges(cards);
+        const bridges = localFutureBridges(pickBackgroundCards(cards, roll.seed, roll.count));
         if (!bridges.length) return state;
         const preparation = { ...state.campaignPreparation, workingPlan: { ...state.campaignPreparation.workingPlan,
             storyStructure: { ...structure, bridges } } };

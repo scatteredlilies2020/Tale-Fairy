@@ -1074,43 +1074,60 @@ test('saved cards and the World Frame survive reference drift but still yield to
     assert.equal(h.requests.length, calls, 'deciding what to send spends no planner calls');
 });
 
-test('background links to saved future chapters are inserted without a planner call and can be switched off', async () => {
+test('background links to saved future chapters are drawn at random per reply, without a planner call, and can be switched off', async () => {
     const h = browser(async ({ prompt }) => envelope(directorReply(prompt)), defaultState(), { director: true });
     await h.scope.analyzeCampaignNow({ manual: true });
     const calls = h.requests.length;
     Object.assign(h.settings, { futureEnabled: true, futureBackground: true });
+    const titles = ['A breakout from Azkaban', 'A revived tournament', 'A quiet scholar inquiry'];
     // Planned against older inputs (drifted reference) and before any current
     // message: the same-chat rule keeps it usable for background links.
-    h.context.chatMetadata.taleFairyFuture = { version: 1, revision: 1, cards: [
-        { id: 'f1-azkaban', category: 'Canon', title: 'A breakout from Azkaban',
-            premise: 'A prisoner escapes the wizard prison and the Ministry searches for him.',
-            pressures: [{ label: 'Manhunt', pressure: 'Dementors are stationed around the school.' }],
-            favors: '', prevents: '', timing: '', transition: 'The escape is reported in the newspapers.', outlook: '' },
-        { id: 'f2-tournament', category: 'Original', title: 'A revived tournament', premise: 'Two rival schools compete again.',
-            pressures: [], favors: '', prevents: '', timing: '', transition: '', outlook: '' },
-        { id: 'f3-later', category: 'Original', title: 'A later prospect', premise: 'Something further off.',
-            pressures: [], favors: '', prevents: '', timing: '', transition: '', outlook: '' },
-    ], source: { chatId: 'story', referenceHash: 'planned-against-older-inputs', messageCount: 0,
-        fingerprint: createHash('sha256').update('[]').digest('hex') } };
-    const plain = h.prepare().payload;
-    assert.match(plain, /"story_bridges":\[/, 'the writer receives a link without any planner call');
-    assert.match(plain, /A breakout from Azkaban/);
-    assert.match(plain, /The escape is reported in the newspapers\./, 'the opening uses the saved connection text');
-    assert.match(plain, /Dementors are stationed around the school\./, 'the first saved pressure travels with the link');
-    assert.match(plain, /A revived tournament/);
-    assert.doesNotMatch(plain, /A later prospect/, 'one or two links; the rest are optional');
-    assert.match(plain, /"weight":1/, 'background links carry the lowest nudge');
+    h.context.chatMetadata.taleFairyFuture = { version: 1, revision: 1, cards: titles.map((title, index) => ({
+        id: `f${index + 1}`, category: 'Original', title, premise: `Premise of ${title}.`, pressures: [],
+        favors: '', prevents: '', timing: '', transition: '', outlook: '' })),
+        source: { chatId: 'story', referenceHash: 'planned-against-older-inputs', messageCount: 0,
+            fingerprint: createHash('sha256').update('[]').digest('hex') } };
+    const draws = new Map(), singles = [];
+    for (let turn = 0; turn < 600 && (draws.size < 3 || singles.length < 8); turn++) {
+        const count = h.scope.backgroundLinkRoll('story', h.context.chat).count;
+        if (!draws.has(count) || count === 1 && singles.length < 8) {
+            h.scope.generationGuideSelection = null;
+            const payload = h.prepare().payload;
+            const linked = titles.filter(title => payload.includes(title));
+            assert.equal(linked.length, count, `a draw of ${count} links exactly ${count} chapters`);
+            assert.equal((payload.match(/Hint at it if possible, like background noise/g) || []).length, count);
+            if (count) assert.ok(h.statuses.some(status => new RegExp(`background link to ${count} saved future`).test(status)),
+                'the panel says how many links were added');
+            else assert.doesNotMatch(payload, /story_bridges/, 'a draw of zero adds nothing');
+            if (!draws.has(count)) draws.set(count, linked);
+            if (count === 1) singles.push(linked[0]);
+        }
+        h.context.chat.push({ is_user: true, mes: `Later turn ${turn}.` });
+    }
+    assert.deepEqual([...draws.keys()].sort(), [0, 1, 2], 'none, one and two all occur');
+    assert.ok(new Set(singles).size >= 2, 'the chapter is chosen at random, not always the first');
     assert.equal(h.requests.length, calls, 'no planner request was made');
     assert.equal(h.state().campaignPreparation.workingPlan.storyStructure.bridges, undefined, 'the saved plan is not rewritten');
-    assert.ok(h.statuses.some(status => /background link to 2 saved future chapters/.test(status)), 'the panel says what was added');
 
+    // A retry of the same reply position keeps its links.
+    let payload = '';
+    for (let turn = 0; turn < 200 && !payload; turn++) {
+        if (h.scope.backgroundLinkRoll('story', h.context.chat).count) {
+            h.scope.generationGuideSelection = null;
+            payload = h.prepare().payload;
+        }
+        if (!payload) h.context.chat.push({ is_user: true, mes: `Another turn ${turn}.` });
+    }
+    const chapter = titles.find(title => payload.includes(title));
+    assert.ok(chapter, 'a linked reply position was found');
+    h.context.chat.push({ is_user: false, mes: 'A discarded reply.' });
+    h.scope.deferReplacementPlanning(h.context);
     h.scope.generationGuideSelection = null;
+    assert.ok(h.prepare('regenerate').payload.includes(chapter), 'swiping the same reply keeps the same link');
+
     h.settings.futureBackground = false;
-    assert.doesNotMatch(h.prepare().payload, /story_bridges/, 'switched off: future chapters only feed card planning');
-    h.settings.futureBackground = true;
-    h.settings.futureEnabled = false;
     h.scope.generationGuideSelection = null;
-    assert.doesNotMatch(h.prepare().payload, /story_bridges/, 'disabled future planning adds nothing');
+    assert.doesNotMatch(h.prepare('regenerate').payload, /story_bridges/, 'switched off: future chapters only feed card planning');
 });
 
 test('regeneration reviews a verified pre-reply map without importing discarded-response details', async () => {
