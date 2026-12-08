@@ -6,9 +6,9 @@ import { STORY_SELECTION_SCHEMA, STORY_STRUCTURE_SCHEMA, STORY_TERMINOLOGY, prev
     STORY_NODE_RESPONSE_SCHEMA, STORY_SELECTION_RESPONSE_SCHEMA, storeStoryDescription, storyNodeForPlanner,
     STORY_FOUNDATION_RESPONSE_SCHEMA, STORY_BRIDGE_RESPONSE_SCHEMA, WEIGHTED_EFFECTS_SCHEMA, mergeStoryFoundation,
     mergeStoryNodes, ongoingStoryNodes, storyAncestors, validateStoryStructure, storyWriterMaterial, hasLegacyEffects } from './story-structure.js?story-structure=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&player-cards=1&present-future=1&world-frame=1&chapter-labels=1&resource-policy=1&weighted-influences=2&future-bridges=1&chat-maintenance=1&world-frame-activities=1';
-import { fitStoryContext, WRITER_CONTEXT_TOKEN_LIMIT, storyInputTokens, ACTIVITY_EFFECT_RULE } from './story-budget.js?follow-through=1&soft-targets=1&story-map=1&story-goal=2&story-horizons=1&story-throughline=1&story-life=1&concise-prompts=1&horizon-links=3&story-structure=1&ensemble-pressure=1&story-cards=1&player-cards=1&creative-planning=1&portable-frame=1&future-controls=1&writer-target=2&writer-fit=1&continuous-guidance=2&resource-policy=1&causal-effects=1&world-initiative=1&weighted-influences=2&future-bridges=1&chat-maintenance=1';
+import { fitStoryContext, WRITER_CONTEXT_TOKEN_LIMIT, storyInputTokens, ACTIVITY_EFFECT_RULE } from './story-budget.js?follow-through=1&soft-targets=1&story-map=1&story-goal=2&story-horizons=1&story-throughline=1&story-life=1&concise-prompts=1&horizon-links=3&story-structure=1&ensemble-pressure=1&story-cards=1&player-cards=1&creative-planning=1&portable-frame=1&future-controls=1&writer-target=2&writer-fit=1&continuous-guidance=2&resource-policy=1&causal-effects=1&world-initiative=1&weighted-influences=2&future-bridges=1&chat-maintenance=1&same-chat-retention=1';
 import { jsonrepair } from './vendor/jsonrepair/regular/jsonrepair.js?v=3.15.0';
-import { FUTURE_CAUSAL_RULES } from './future-causality.js?causal-futures=1&weighted-influences=2&future-bridges=1&chat-maintenance=1';
+import { FUTURE_CAUSAL_RULES } from './future-causality.js?causal-futures=1&weighted-influences=2&future-bridges=1&chat-maintenance=1&same-chat-retention=1';
 
 export { nextPlanRevision, plannerInputLimit };
 export const PLANNER_OUTPUT_LIMIT = 3000;
@@ -76,7 +76,7 @@ effectUpdates replaces retained effects, not cards. EVERY run (automatic, Guide 
 
 select renews writer-facing cards from scratch; [] keeps the RP reminder and World Frame activities. Select relevant proposed/active currents and situations, including wider pressures that remain important during respite. Supply title, context (only parentId ancestors, outermost first; links are not parents), concise description and endsWhen. To select a dormant card, explicitly update it to active first; otherwise retain it without selection. Selected nodes' effects are included automatically, so do not repeat them here. development is an optional brief opportunity ("" otherwise). The writer shares your author-level view: include fitting hidden motives and secrets before characters know. It decides manifestation/revelation; character knowledge follows play. Distinguish proposals from established events. Ask what can meaningfully develop, not merely be mentioned again.
 
-private_future holds conditional prospects, NEVER history. bridges renews optional connections each pass: {futureId,basis,opening,effects}; [] when none fits. Use only available ids. basis names present support; opening provides a flexible causal entry, with optional weighted influences. Only the bridge enters writer context. No prescribed scene, travel, player response or outcome; allow quiet play and other pursuits. Replace introductions already taken up with development. Adopt through futureDecisions only after accepted play or author direction makes the prospect current, never for merely writing a bridge. It may become an Arc within the Chapter or, on a broad transition, its successor; unrelated threads need not all finish. Remove spent bridges and superseded concerns. Request reassessFuture when changed causes or completed events invalidate the outlook.
+private_future holds conditional prospects, NEVER history. bridges renews connections each pass: {futureId,basis,opening,effects}; one or two whenever any are supplied, [] otherwise; distant ones: low-weight ambient talk or news. Use only available ids. basis names present support; opening provides a flexible causal entry, with optional weighted influences. Only the bridge enters writer context. No prescribed scene, travel, player response or outcome; allow quiet play and other pursuits. Replace introductions already taken up with development. Adopt through futureDecisions only after accepted play or author direction makes the prospect current, never for merely writing a bridge. It may become an Arc within the Chapter or, on a broad transition, its successor; unrelated threads need not all finish. Remove spent bridges and superseded concerns. Request reassessFuture when changed causes or completed events invalidate the outlook.
 ${FUTURE_CAUSAL_RULES}
 On adoption, expand the active root and reconnect meaningful surviving Arcs. Optional futureDecisions:[{id,action:"adopt",chapterId:<active root id>,reason}] uses supplied ids only; "retire" with chapterId:"" withdraws without claiming an outcome. Other edits belong to the future planner; reassessFuture:true requests it for material long-range/time changes, not ordinary dialogue.
 
@@ -398,6 +398,11 @@ export async function directorPass({ state, input, source, generate }) {
                 seen.add(bridge.futureId);
                 return [{ ...structuredClone(bridge), title: prospect.title }];
             });
+        }
+        // A build with prospects available should leave the writer at least one
+        // connection. Do not reject the paid response; surface the omission.
+        if (!(plan.storyStructure.bridges || []).length && futureIds.size > futureDecisions.length) {
+            notices.push('No story bridge was written for the available future chapters');
         }
         validateWorkingPlan(plan, check, input.playerNames);
         const authored = input.writerInstructions || JSON.parse(input.prompt).source_reference?.authorInstructions || [];

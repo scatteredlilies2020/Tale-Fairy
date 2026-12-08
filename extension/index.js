@@ -1,12 +1,12 @@
-import { sha256 } from './sha256.js?v=0.20.22';
-import { createStorageMigrationClient, storageMigrationLabel, storageMaintenanceDetails } from './storage-migration.js?v=0.20.22&chat-maintenance=1&world-frame-activities=1';
-import { upgradeChatMetadata } from './chat-maintenance.js?v=0.20.22&effect-migration=1&effect-retention=1&planner-input=1&episode-fields=1&token-budget=1&rp-plot=1&progress=1&response=2&history-budget=1&partial-updates=1&partial-evidence=1&creative=1&follow-through=1&compaction=1&working-plan=1&guidance-preview=1&draft-budget=1&recovery=1&review-checkpoint=1&commit-revision=1&rp-opportunities=1&rp-understanding=1&soft-targets=1&story-map=1&story-goal=2&story-horizons=1&story-progression=1&rp-activities=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&story-lifecycle=1&story-life=1&future-entry=1&persistent-entry=1&autonomous-life=1&request-policy=2&concise-prompts=1&relaxed-conditions=1&rp-departures=1&horizon-links=3&story-director=1&story-structure=1&full-rebuild=1&empty-fields=1&open-scope=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&planner-timeout=1&player-cards=1&no-phase=1&present-future=1&creative-planning=1&fresh-summary=1&world-frame=1&frame-stability=1&rp-world-frame=1&portable-frame=1&genre-frame=1&arc-focus=1&server-jobs=1&saga-hierarchy=1&chapter-labels=1&future-chapters=1&chapter-scope=2&future-cards=1&story-persistence=1&future-controls=1&causal-futures=1&context-guard=1&writer-target=2&writer-fit=1&continuous-guidance=2&compact-cache=1&gemini4=1&nonblocking-injection=1&bounded-retries=1&passive-browsing=1&resource-policy=1&pending-recovery=1&future-notes=1&fork-sdk=1&causal-effects=1&world-initiative=1&model-discovery=2&future-decision-blank=1&weighted-influences=2&future-bridges=1&context-chunks=1&shared-plans=1&bulk-storage=1&chat-maintenance=1&world-frame-activities=1';
+import { sha256 } from './sha256.js?v=0.20.23';
+import { createStorageMigrationClient, storageMigrationLabel, storageMaintenanceDetails } from './storage-migration.js?v=0.20.23&chat-maintenance=1&world-frame-activities=1';
+import { upgradeChatMetadata } from './chat-maintenance.js?v=0.20.23&effect-migration=1&effect-retention=1&planner-input=1&episode-fields=1&token-budget=1&rp-plot=1&progress=1&response=2&history-budget=1&partial-updates=1&partial-evidence=1&creative=1&follow-through=1&compaction=1&working-plan=1&guidance-preview=1&draft-budget=1&recovery=1&review-checkpoint=1&commit-revision=1&rp-opportunities=1&rp-understanding=1&soft-targets=1&story-map=1&story-goal=2&story-horizons=1&story-progression=1&rp-activities=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&story-lifecycle=1&story-life=1&future-entry=1&persistent-entry=1&autonomous-life=1&request-policy=2&concise-prompts=1&relaxed-conditions=1&rp-departures=1&horizon-links=3&story-director=1&story-structure=1&full-rebuild=1&empty-fields=1&open-scope=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&planner-timeout=1&player-cards=1&no-phase=1&present-future=1&creative-planning=1&fresh-summary=1&world-frame=1&frame-stability=1&rp-world-frame=1&portable-frame=1&genre-frame=1&arc-focus=1&server-jobs=1&saga-hierarchy=1&chapter-labels=1&future-chapters=1&chapter-scope=2&future-cards=1&story-persistence=1&future-controls=1&causal-futures=1&context-guard=1&writer-target=2&writer-fit=1&continuous-guidance=2&compact-cache=1&gemini4=1&nonblocking-injection=1&bounded-retries=1&passive-browsing=1&resource-policy=1&pending-recovery=1&future-notes=1&fork-sdk=1&causal-effects=1&world-initiative=1&model-discovery=2&future-decision-blank=1&weighted-influences=2&future-bridges=1&context-chunks=1&shared-plans=1&bulk-storage=1&chat-maintenance=1&world-frame-activities=1';
 import { PROBLEM_LOG_KEY, problemHistory, appendProblem, clearProblems, attemptProblem, attemptProblemDismissed, problemMessage } from './problem-log.js?v=0.20.16';
 import { normalizePlannerContext, plannerContextLimit, plannerInputCapacity, plannerOutputCapacity, plannerModeInputTokens } from './planner-capacity.js?context-guard=1&concise-prompts=1&portable-frame=1&horizon-links=3&planner-depth=1';
 import { renderFutureCards } from './future-cards.js?future-cards=1&future-controls=1&causal-futures=1&problem-log=1';
 import { campaignAuthorInstructions, campaignPayloadBudget, campaignUsable, campaignMaterialUsable, campaignWriterUsable, emptyCampaign, validCampaignState, eventPointWire, EVENT_POINTS_FORMAT } from './campaign-planner.js?v=0.14.36&token-budget=1&rp-plot=1&follow-through=1&working-plan=1&rp-understanding=1&soft-targets=1&story-map=1&story-goal=2&story-horizons=1&story-progression=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&story-lifecycle=1&story-life=1&future-entry=1&persistent-entry=1&autonomous-life=1&concise-prompts=1&relaxed-conditions=1&rp-departures=1&horizon-links=3&story-structure=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&player-cards=1&present-future=1&creative-planning=1&world-frame=1&portable-frame=1&chapter-labels=1&future-controls=1&writer-target=2&writer-fit=1&continuous-guidance=2&resource-policy=1&causal-effects=1&world-initiative=1&weighted-influences=2&future-bridges=1&world-frame-activities=1';
-import { directorInput as ownedInput, directorPass as ownedPass, nextPlanRevision, DIRECTOR_SCHEMA as OWNED_SCHEMA, DIRECTOR_SYSTEM as OWNED_SYSTEM, PLANNER_OUTPUT_LIMIT, plannerInputLimit } from './story-director.js?effect-migration=1&effect-retention=1&story-workshop=1&story-horizons=1&story-progression=1&rp-activities=1&story-bridge=1&story-outlook=1&story-throughline=1&story-lifecycle=1&story-life=1&future-entry=1&persistent-entry=1&autonomous-life=1&request-policy=2&concise-prompts=1&relaxed-conditions=1&rp-departures=1&horizon-links=3&story-director=1&story-structure=1&full-rebuild=1&empty-fields=1&open-scope=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&player-cards=1&no-phase=1&present-future=1&creative-planning=1&fresh-summary=1&world-frame=1&frame-stability=1&rp-world-frame=1&portable-frame=1&genre-frame=1&arc-focus=1&saga-hierarchy=1&chapter-labels=1&future-chapters=1&chapter-scope=2&story-persistence=1&future-controls=1&causal-futures=1&writer-target=2&writer-fit=1&continuous-guidance=2&resource-policy=1&causal-effects=1&world-initiative=1&future-decision-blank=1&weighted-influences=2&future-bridges=1&world-frame-activities=1&prose-reading=1';
-import { fitStoryInputBudget, measureStoryInput } from './story-budget.js?follow-through=1&compaction=1&soft-targets=1&story-map=1&story-goal=2&story-horizons=1&story-throughline=1&story-life=1&concise-prompts=1&horizon-links=3&story-structure=1&ensemble-pressure=1&story-cards=1&player-cards=1&creative-planning=1&portable-frame=1&future-controls=1&writer-target=2&writer-fit=1&continuous-guidance=2&resource-policy=1&causal-effects=1&world-initiative=1&weighted-influences=2&future-bridges=1&context-chunks=1&prose-reading=1';
+import { directorInput as ownedInput, directorPass as ownedPass, nextPlanRevision, DIRECTOR_SCHEMA as OWNED_SCHEMA, DIRECTOR_SYSTEM as OWNED_SYSTEM, PLANNER_OUTPUT_LIMIT, plannerInputLimit } from './story-director.js?effect-migration=1&effect-retention=1&story-workshop=1&story-horizons=1&story-progression=1&rp-activities=1&story-bridge=1&story-outlook=1&story-throughline=1&story-lifecycle=1&story-life=1&future-entry=1&persistent-entry=1&autonomous-life=1&request-policy=2&concise-prompts=1&relaxed-conditions=1&rp-departures=1&horizon-links=3&story-director=1&story-structure=1&full-rebuild=1&empty-fields=1&open-scope=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&player-cards=1&no-phase=1&present-future=1&creative-planning=1&fresh-summary=1&world-frame=1&frame-stability=1&rp-world-frame=1&portable-frame=1&genre-frame=1&arc-focus=1&saga-hierarchy=1&chapter-labels=1&future-chapters=1&chapter-scope=2&story-persistence=1&future-controls=1&causal-futures=1&writer-target=2&writer-fit=1&continuous-guidance=2&resource-policy=1&causal-effects=1&world-initiative=1&future-decision-blank=1&weighted-influences=2&future-bridges=1&world-frame-activities=1&prose-reading=1&same-chat-retention=1';
+import { fitStoryInputBudget, measureStoryInput } from './story-budget.js?follow-through=1&compaction=1&soft-targets=1&story-map=1&story-goal=2&story-horizons=1&story-throughline=1&story-life=1&concise-prompts=1&horizon-links=3&story-structure=1&ensemble-pressure=1&story-cards=1&player-cards=1&creative-planning=1&portable-frame=1&future-controls=1&writer-target=2&writer-fit=1&continuous-guidance=2&resource-policy=1&causal-effects=1&world-initiative=1&weighted-influences=2&future-bridges=1&context-chunks=1&prose-reading=1&same-chat-retention=1';
 import { readCampaignContinuity } from './campaign-continuity.js?resource-policy=1&availability=1';
 import { chunkPlannerContext } from './planner-chunks.js?follow-through=1&compaction=1&soft-targets=1&story-map=1&story-goal=2&story-horizons=1&story-throughline=1&story-life=1&concise-prompts=1&horizon-links=3&story-structure=1&ensemble-pressure=1&story-cards=1&player-cards=1&creative-planning=1&portable-frame=1&future-controls=1&writer-target=2&writer-fit=1&continuous-guidance=2&resource-policy=1&causal-effects=1&world-initiative=1&weighted-influences=2&future-bridges=1&context-chunks=1&context-guard=1&prose-reading=1&planner-depth=1&older-play-reading=1';
 import { createContinuityAvailabilityMonitor } from './continuity-availability.js';
@@ -40,7 +40,7 @@ import { isPlannerTimeoutError, plannerRetryDelay, shouldRetryPlannerError } fro
 import { collectSummarySources } from './summary-context.js?v=0.14.22';
 import { estimateTokenCount } from './token-budget.js?v=0.13.9';
 import { fitPromptToBudget, plannerEvidenceAudit } from './prompt-budget.js?v=0.14.22';
-import { normalizePlanningDepth, plannerBudgets, resolvePlannerBudgets } from './planner-budgets.js?v=0.20.22&concise-prompts=1&portable-frame=1&planner-depth=1';
+import { normalizePlanningDepth, plannerBudgets, resolvePlannerBudgets } from './planner-budgets.js?v=0.20.23&concise-prompts=1&portable-frame=1&planner-depth=1';
 import { relevantActors } from './evidence-selection.js?v=0.13.9';
 import { completionText } from './completion-response.js?v=0.14.22';
 import { sampleDirectorSignals } from './director-sampling.js?v=0.13.9';
@@ -61,13 +61,13 @@ import { getWorldInfoSettings, loadWorldInfo, selected_world_info, world_info, w
 import { ActivatedStoryContext, readHostStoryEvidence } from './rp-context.js?story-lifecycle=1&resource-policy=1';
 import { campaignJobMeta, campaignJobMatches, recoverCampaignJob } from './campaign-jobs.js?server-jobs=1&future-chapters=1&writer-fit=1';
 import { FUTURE_KEY, FUTURE_ATTEMPT_KEY, FUTURE_RECEIPTS_KEY, PLANNING_EPOCH_KEY,
-    futureInterval, futureCapacity, futureOptions, futureReceipts, futureForDirector, validFuture, usableFuture } from './future-planner.js?v=0.20.0&future-chapters=1&chapter-labels=1&portable-frame=1&world-frame=1&creative-planning=1&present-future=1&player-cards=1&story-cards=1&ensemble-pressure=1&concise-arcs=1&story-structure=1&relaxed-conditions=1&concise-prompts=1&autonomous-life=1&future-entry=1&story-life=1&story-lifecycle=1&story-horizons=1&story-progression=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&persistent-entry=1&chapter-scope=2&future-cards=1&future-controls=1&causal-futures=1&context-guard=1&writer-target=2&writer-fit=1&resource-policy=1&future-notes=1&fork-sdk=1&causal-effects=1&world-initiative=1&weighted-influences=2&future-bridges=1&world-frame-activities=1';
-import { createFutureHost, serializeActivePlanner } from './future-host.js?v=0.20.0&future-chapters=1&chapter-labels=1&server-jobs=1&portable-frame=1&world-frame=1&creative-planning=1&present-future=1&player-cards=1&story-cards=1&ensemble-pressure=1&concise-arcs=1&story-structure=1&story-director=1&relaxed-conditions=1&concise-prompts=1&autonomous-life=1&future-entry=1&story-life=1&story-lifecycle=1&story-horizons=1&story-progression=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&persistent-entry=1&chapter-scope=2&future-cards=1&future-controls=1&causal-futures=1&context-guard=1&writer-target=2&writer-fit=1&resource-policy=1&pending-recovery=1&future-notes=1&causal-effects=1&world-initiative=1&context-chunks=1&world-frame-activities=1&planner-depth=1';
+    futureInterval, futureCapacity, futureOptions, futureReceipts, futureForDirector, validFuture, usableFuture } from './future-planner.js?v=0.20.0&future-chapters=1&chapter-labels=1&portable-frame=1&world-frame=1&creative-planning=1&present-future=1&player-cards=1&story-cards=1&ensemble-pressure=1&concise-arcs=1&story-structure=1&relaxed-conditions=1&concise-prompts=1&autonomous-life=1&future-entry=1&story-life=1&story-lifecycle=1&story-horizons=1&story-progression=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&persistent-entry=1&chapter-scope=2&future-cards=1&future-controls=1&causal-futures=1&context-guard=1&writer-target=2&writer-fit=1&resource-policy=1&future-notes=1&fork-sdk=1&causal-effects=1&world-initiative=1&weighted-influences=2&future-bridges=1&world-frame-activities=1&same-chat-retention=1';
+import { createFutureHost, serializeActivePlanner } from './future-host.js?v=0.20.0&future-chapters=1&chapter-labels=1&server-jobs=1&portable-frame=1&world-frame=1&creative-planning=1&present-future=1&player-cards=1&story-cards=1&ensemble-pressure=1&concise-arcs=1&story-structure=1&story-director=1&relaxed-conditions=1&concise-prompts=1&autonomous-life=1&future-entry=1&story-life=1&story-lifecycle=1&story-horizons=1&story-progression=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&persistent-entry=1&chapter-scope=2&future-cards=1&future-controls=1&causal-futures=1&context-guard=1&writer-target=2&writer-fit=1&resource-policy=1&pending-recovery=1&future-notes=1&causal-effects=1&world-initiative=1&context-chunks=1&world-frame-activities=1&planner-depth=1&same-chat-retention=1';
 
 const activatedStoryContext = new ActivatedStoryContext();
 
 const EXTENSION_ID = 'living-world-guide';
-const RUNTIME_VERSION = '0.20.22';
+const RUNTIME_VERSION = '0.20.23';
 const PLANNER_SERVER_BASE = '/api/plugins/tale-fairy';
 const PLANNER_BACKEND_PATHS = new Set([
     '/api/backends/chat-completions/generate',
@@ -79,7 +79,7 @@ const PROMPT_KEY = `${EXTENSION_ID}_context`;
 const DIRECT_CUSTOM_CHOICE = '__direct_custom__';
 const DIRECT_OPENROUTER_CHOICE = '__direct_openrouter__';
 const INJECTION_POSITIONS = new Set(['before-main', 'after-main', 'before-character-definitions', 'after-character-definitions', 'before-example-messages', 'after-example-messages', 'before-an', 'after-an', 'before-chat-history', 'after-chat-history', 'before-jailbreak', 'after-jailbreak', 'at-depth']);
-const DEFAULT_SETTINGS = { enabled: true, automaticPlanning: true, earlyReviews: false, planningDepth: 'balanced', plannerContextTokens: 0, plannerInputTokens: 0, memoryContextTokens: 0, plannerResponseTokens: 0, writerContextTokens: 2400, futureEnabled: true, futureInterval: 40, futureCanon: true, futureCapacity: 6, mode: 'balanced', analysisProfileId: '', analysisSource: 'active', analysisProvider: 'custom', analysisModel: '', analysisUrl: '', analysisSecretId: '', analysisReasoningMode: 'low', analysisTemperature: 1, directSettingsMigrated: false, directCustomModel: '', directCustomUrl: '', directCustomSecretId: '', directOpenRouterModel: '', directOpenRouterUrl: '', directOpenRouterSecretId: '', injectionPosition: 'at-depth', injectionDepth: 1, injectionRole: DEFAULT_INJECTION_ROLE, includeWorldInfo: false, showDirectorNotes: false, continuityIntegration: true, fullReviewInterval: DEFAULT_REFRESH_INTERVAL, contextSettingsVersion: 17 };
+const DEFAULT_SETTINGS = { enabled: true, automaticPlanning: true, earlyReviews: false, planningDepth: 'balanced', plannerContextTokens: 0, plannerInputTokens: 0, memoryContextTokens: 0, plannerResponseTokens: 0, writerContextTokens: 2400, futureEnabled: true, futureInterval: 40, futureCanon: true, futureBackground: false, futureCapacity: 6, mode: 'balanced', analysisProfileId: '', analysisSource: 'active', analysisProvider: 'custom', analysisModel: '', analysisUrl: '', analysisSecretId: '', analysisReasoningMode: 'low', analysisTemperature: 1, directSettingsMigrated: false, directCustomModel: '', directCustomUrl: '', directCustomSecretId: '', directOpenRouterModel: '', directOpenRouterUrl: '', directOpenRouterSecretId: '', injectionPosition: 'at-depth', injectionDepth: 1, injectionRole: DEFAULT_INJECTION_ROLE, includeWorldInfo: false, showDirectorNotes: false, continuityIntegration: true, fullReviewInterval: DEFAULT_REFRESH_INTERVAL, contextSettingsVersion: 17 };
 // Replaced by the derived planner sizes in planner-budgets.js, with each
 // former default. Older migrations still read these values.
 const RETIRED_SIZE_SETTINGS = Object.freeze({ maxPromptTokens: 10000, setupOutputTokens: 1400, reviewOutputTokens: 900, futureCardTokens: 150, recentContextTokens: 6000, messageTokenLimit: 700, summaryContextTokens: 1000, continuityContextTokens: 3500, routineInputTokens: 6000, reviewInputTokens: 14000 });
@@ -265,6 +265,7 @@ function getSettings() {
     settings.fullReviewInterval = Math.max(1, Math.floor(Number(settings.fullReviewInterval) || DEFAULT_REFRESH_INTERVAL));
     settings.futureEnabled ??= true;
     settings.futureCanon ??= true;
+    settings.futureBackground ??= false;
     settings.futureCapacity = futureCapacity(settings.futureCapacity);
     settings.futureInterval = futureInterval(settings.futureInterval);
     if (!settings.directSettingsMigrated) {
@@ -793,6 +794,7 @@ function bootstrapContext(context, { broad = false } = {}) {
 }
 
 function guideSelectionOptions(state, context = currentContext()) {
+    state = withLocalFutureBridges(state);
     const chatId = String(context.getCurrentChatId?.() || '');
     const chat = generationRetrySource(messagesFromChat(context.chat || []), activeGenerationType === 'swipe' || activeGenerationType === 'regenerate');
     const latestUserAction = [...chat].reverse().find(message => message.is_user)?.mes || '';
@@ -822,11 +824,11 @@ function guideSelectionOptions(state, context = currentContext()) {
     const directionReady = plannerInputsMatch(state, chat, context) && isDirectionCurrent(state, chat, chatId);
     return {
         guidanceUsable: directionReady && isGuidanceUsable(state, chat, chatId),
-        preparedUsable: preparedReady(state, chat, context),
+        preparedUsable: preparedReady(state, chat, context, false, false, true),
         writerBudgetBlocked: state.plannerContract === 15 && campaignPayloadBudget(
-            preparedReady(state, chat, context) ? state.campaignPreparation : null, campaignAuthorInstructions(state),
-            { horizonsOnly: !preparedReady(state, chat, context, false, true) }).blocked === true,
-        horizonsOnly: !preparedReady(state, chat, context, false, true),
+            preparedReady(state, chat, context, false, false, true) ? state.campaignPreparation : null, campaignAuthorInstructions(state),
+            { horizonsOnly: !preparedReady(state, chat, context, false, true, true) }).blocked === true,
+        horizonsOnly: !preparedReady(state, chat, context, false, true, true),
         preparedWorld: state.preparedWorld,
         campaignPreparation: state.campaignPreparation,
         guideCandidates: null,
@@ -972,7 +974,7 @@ function renderFutureBoard() {
             ...futureOptions(getSettings()),
             problemDismissed: attemptProblemDismissed(context.chatMetadata?.[PROBLEM_LOG_KEY], 'Future outlook', context.chatMetadata?.[FUTURE_ATTEMPT_KEY]),
             invalid: Boolean(outlook && !validFuture(outlook)),
-            stale: Boolean(outlook?.revision && !usableFuture({ ...snapshot, state: outlook }, campaignFingerprint)),
+            stale: Boolean(outlook?.revision && !usableFuture({ ...snapshot, state: outlook }, campaignFingerprint, true)),
         });
     }
     const running = Boolean(futureHost?.pending);
@@ -1076,7 +1078,7 @@ function readCampaignSnapshot() {
         writerTarget: budgets.writer, setupOutputTarget: budgets.response.setup, reviewOutputTarget: budgets.response.review,
     };
     snapshot.futureCards = s.futureEnabled === true ? futureForDirector(context.chatMetadata?.[FUTURE_KEY], snapshot,
-        campaignFingerprint, futureReceipts(context.chatMetadata, snapshot, campaignFingerprint), futureOptions(s)) : [];
+        campaignFingerprint, futureReceipts(context.chatMetadata, snapshot, campaignFingerprint, true), futureOptions(s)) : [];
     return snapshot;
 }
 
@@ -1334,11 +1336,24 @@ async function applyCampaignInstruction(note) {
     return analyzeCampaignNow({ manual: true });
 }
 
-function preparedReady(state, messages, context = currentContext(), forReplanning = false, sceneOnly = false) {
+function preparedReady(state, messages, context = currentContext(), forReplanning = false, sceneOnly = false, keepDriftedReference = false) {
     const chatId = String(context.getCurrentChatId?.() || '');
-    if (state.plannerContract === 15) return validCampaignState(state.campaignPreparation)
-        && (forReplanning ? campaignUsable : sceneOnly ? campaignMaterialUsable : campaignWriterUsable)(state.campaignPreparation, { chatId, messages, fingerprint: campaignFingerprint,
-            referenceHash: plotInputKey(chatId, [], generationInputs(context, state)) }, getSettings().fullReviewInterval);
+    if (state.plannerContract === 15) {
+        const preparation = state.campaignPreparation;
+        if (!validCampaignState(preparation)) return false;
+        const source = { chatId, messages, fingerprint: campaignFingerprint,
+            referenceHash: plotInputKey(chatId, [], generationInputs(context, state)) };
+        const interval = getSettings().fullReviewInterval;
+        const check = forReplanning ? campaignUsable : sceneOnly ? campaignMaterialUsable : campaignWriterUsable;
+        if (check(preparation, source, interval)) return true;
+        // Writer requests keep the complete cards and World Frame while a card,
+        // book, persona or note edit waits for the next planner review. The
+        // chat, transcript prefix and validity checks above still apply; only
+        // the reference hash is allowed to have drifted. Every replanning
+        // decision keeps the strict result.
+        return keepDriftedReference === true && preparation.source?.chatId === chatId
+            && check(preparation, { ...source, referenceHash: preparation.source.referenceHash }, interval);
+    }
     return preparedWorldUsable(state.preparedWorld, { chatId, messages, fingerprint: fingerprintMessages, forReplanning,
         inputsKey: plotInputKey(chatId, [], generationInputs(context, state)) });
 }
@@ -1351,7 +1366,46 @@ function campaignWriterState(state, messages, context = currentContext()) {
     const checkpoint = campaignCheckpoint(state.campaignPreparation, { chatId, messages, fingerprint: campaignFingerprint,
         referenceHash: plotInputKey(chatId, [], generationInputs(context, state)) });
     const candidate = checkpoint ? { ...state, campaignPreparation: checkpoint } : state;
-    return preparedReady(candidate, messages, context) ? candidate : state;
+    return preparedReady(candidate, messages, context, false, false, true) ? candidate : state;
+}
+
+// Writer-side background links. A connection to saved future chapters must not
+// depend on a planner call succeeding. Each link is assembled from the chapter's
+// own saved text as a low-weight ambient mention. The saved plan is never
+// rewritten; only the writer packet receives the links.
+function localFutureBridges(cards, limit = 2) {
+    const clip = (value, max) => String(value ?? '').trim().slice(0, max);
+    return (Array.isArray(cards) ? cards : []).filter(card => card && typeof card.id === 'string' && card.id).slice(0, limit).map(card => {
+        const premise = clip(card.premise, 300);
+        const pressure = clip((Array.isArray(card.pressures) ? card.pressures : []).map(item => item?.pressure).find(Boolean), 200) || premise;
+        return {
+            futureId: card.id, title: clip(card.title, 160) || premise,
+            basis: 'Background only: a saved possibility for a later chapter, not yet reviewed against current play.',
+            opening: clip(card.transition, 300) || premise,
+            effects: [{ label: 'Background mention', weight: 1,
+                scope: 'Talk, rumour or news about the subject; none of its events happen yet', pressure }],
+        };
+    });
+}
+
+function withLocalFutureBridges(state) {
+    try {
+        const s = getSettings();
+        const structure = state?.plannerContract === 15 && validCampaignState(state.campaignPreparation)
+            ? state.campaignPreparation.workingPlan?.storyStructure : null;
+        if (!structure || structure.bridges?.length || s.futureBackground !== true || s.futureEnabled !== true) return state;
+        const context = currentContext(), snapshot = readCampaignSnapshot();
+        const cards = futureForDirector(context.chatMetadata?.[FUTURE_KEY], snapshot, campaignFingerprint,
+            futureReceipts(context.chatMetadata, snapshot, campaignFingerprint, true), futureOptions(s));
+        const bridges = localFutureBridges(cards);
+        if (!bridges.length) return state;
+        const preparation = { ...state.campaignPreparation, workingPlan: { ...state.campaignPreparation.workingPlan,
+            storyStructure: { ...structure, bridges } } };
+        return validCampaignState(preparation) ? { ...state, campaignPreparation: preparation } : state;
+    } catch (error) {
+        console.warn(`[${EXTENSION_ID}] Background future links were skipped; saved cards are unchanged.`, error);
+        return state;
+    }
 }
 
 function runningSourceHasOnlyAppends(context = currentContext()) {
@@ -1373,6 +1427,7 @@ function bindResolvedNoteInputProof(next, previous, context = currentContext()) 
 // Pure packet construction: saving a completed plan must not replace the
 // selection already frozen for an in-flight story request.
 function buildGenerationPacket(state, messages, context, type = 'normal', currentDirectionReady = false) {
+    state = withLocalFutureBridges(state);
     const chatId = String(context.getCurrentChatId?.() || '');
     const inputKey = plotInputKey(chatId, messages, generationInputs(context, state));
     const usable = currentDirectionReady && isGuidanceUsable(state, messages, chatId);
@@ -1383,8 +1438,8 @@ function buildGenerationPacket(state, messages, context, type = 'normal', curren
     }) : [];
     const selection = {
         chatId, inputKey, candidates: [], index: 0, usable, skipped: false,
-        preparedUsable: preparedReady(state, messages, context),
-        horizonsOnly: !preparedReady(state, messages, context, false, true),
+        preparedUsable: preparedReady(state, messages, context, false, false, true),
+        horizonsOnly: !preparedReady(state, messages, context, false, true, true),
         preparedWorld: state.preparedWorld,
         campaignPreparation: state.campaignPreparation,
         regeneration: replacement, replacement,
@@ -1584,15 +1639,15 @@ function prepareGenerationGuide(state, type) {
     const savedPacket = state.plannerContract === 15 && candidatePacket?.plannerState?.plannerContract !== 15 ? null : candidatePacket;
     const legacyNotebook = savedPacket?.plannerState?.plannerContract === 14 && savedPacket.plannerState.preparedWorld?.writer === undefined;
     const incompatibleCampaign = savedPacket?.plannerState?.plannerContract === 15
-        && !preparedReady(savedPacket.plannerState, replacementMessages, context);
+        && !preparedReady(savedPacket.plannerState, replacementMessages, context, false, false, true);
     const archived = legacyNotebook || incompatibleCampaign
         ? { ...savedPacket, selection: { ...savedPacket.selection, preparedUsable: false } }
         : savedPacket?.plannerState?.plannerContract === 15
             ? { ...savedPacket, selection: { ...savedPacket.selection,
-                horizonsOnly: !preparedReady(savedPacket.plannerState, replacementMessages, context, false, true) } } : savedPacket;
+                horizonsOnly: !preparedReady(savedPacket.plannerState, replacementMessages, context, false, true, true) } } : savedPacket;
     const currentDirectionReady = plannerInputsMatch(state, replacementMessages, context) && isDirectionCurrent(state, replacementMessages, chatId);
     const currentGuidanceUsable = currentDirectionReady && isGuidanceUsable(state, replacementMessages, chatId);
-    const refreshPlan = (state.plannerContract === 15 ? preparedReady(state, replacementMessages, context)
+    const refreshPlan = (state.plannerContract === 15 ? preparedReady(state, replacementMessages, context, false, false, true)
         : currentGuidanceUsable && hasPlannerConditions(state.causalContext)) && hasNewerPlannerState(state, archived);
     const reuseArchived = () => {
         // Reformat the saved selection with current policy and source excerpts;
@@ -1623,7 +1678,7 @@ function prepareGenerationGuide(state, type) {
     // before a book loaded must not veto a later plan that used that book.
     // Legacy plans still need the conservative history check.
     const upgradeFallback = archived && !archived.selection.preparedUsable && !hasPlannerConditions(archived.selection.causalContext)
-        && (preparedReady(state, replacementMessages, context) || currentGuidanceUsable && hasPlannerConditions(state.causalContext));
+        && (preparedReady(state, replacementMessages, context, false, false, true) || currentGuidanceUsable && hasPlannerConditions(state.causalContext));
     // A newer completed plan for this same pre-reply source can refresh the
     // next request. The selection already held by an in-flight request stays frozen.
     // A rules/excerpts-only packet may gain an already-ready, source-aligned
@@ -1635,6 +1690,8 @@ function prepareGenerationGuide(state, type) {
         return;
     }
     const cache = buildGenerationPacket(state, replacementMessages, context, type, currentDirectionReady);
+    const backgroundLinks = (cache.selection.campaignPreparation?.workingPlan?.storyStructure?.bridges?.length || 0)
+        - (state.campaignPreparation?.workingPlan?.storyStructure?.bridges?.length || 0);
     generationGuideSelection = { ...cache.selection, payload: cache.payload };
     context.updateChatMetadata({ ...context.chatMetadata, [GENERATION_CONTEXT_KEY]: rememberGenerationContext(context.chatMetadata?.[GENERATION_CONTEXT_KEY], cache) });
     scheduleVerificationPersistence(context);
@@ -1645,8 +1702,14 @@ function prepareGenerationGuide(state, type) {
     if (archived) renderInjectionActivity(currentGuidanceUsable
         ? 'Ready planner context refreshed for this request · no new planner calls'
         : 'Cached scene excerpts refreshed locally · no new planner calls');
+    else if (cache.selection.preparedUsable && !cache.selection.horizonsOnly && backgroundLinks > 0) {
+        renderInjectionActivity(`Cards sent with a background link to ${backgroundLinks} saved future ${backgroundLinks === 1 ? 'chapter' : 'chapters'} · no planner call needed`
+            + (preparedReady(state, replacementMessages, context) ? '' : ' · card, lorebook or notes changed since planning · review due'));
+    }
     else renderInjectionActivity(cache.selection.preparedUsable ? cache.selection.horizonsOnly
-        ? 'Future possibilities ready · stale scene details withheld' : 'Plot preparation ready for this request'
+        ? 'Future possibilities ready · stale scene details withheld'
+        : preparedReady(state, replacementMessages, context) ? 'Plot preparation ready for this request'
+            : 'Cards sent from the saved plan · card, lorebook or notes changed since planning · review due'
         : cache.payload ? 'Scene context ready · no current plot preparation'
             : 'No plot preparation available · story generation can continue');
 }
@@ -2010,7 +2073,7 @@ function commitCampaignPreparation(preparation, { stateFingerprint, evidenceKey,
         lastAnalyzedAt: Date.now(), lastReason: 'Campaign preparation updated in one pass.' };
     const metadata = archiveReadyPlannerContexts(context.chatMetadata, [previous, next], context);
     const receipts = futureReceipts(metadata, { chatId, messages,
-        referenceHash: preparation.source.referenceHash }, campaignFingerprint);
+        referenceHash: preparation.source.referenceHash }, campaignFingerprint, true);
     for (const decision of futureDecisions) receipts.push({ ...decision, source: preparation.source });
     const futurePatch = { [FUTURE_RECEIPTS_KEY]: receipts.slice(-32),
         ...(reassessFuture ? { taleFairyFutureReassessment: { source: preparation.source } } : {}) };
@@ -3637,7 +3700,9 @@ function renderBoard(state = loadState(currentContext().chatMetadata)) {
     if (campaign) {
         const preparation = state.campaignPreparation;
         scratchpadText(board, 'scratchpad-prepared', validCampaignState(preparation) ? [
-            `CAMPAIGN PREPARATION · revision ${preparation.revision} · ${preparedReady(state, messagesFromChat(currentContext().chat || [])) ? 'compatible with current play' : 'source changed; not injected'}`,
+            `CAMPAIGN PREPARATION · revision ${preparation.revision} · ${preparedReady(state, messagesFromChat(currentContext().chat || [])) ? 'compatible with current play'
+                : preparedReady(state, messagesFromChat(currentContext().chat || []), currentContext(), false, false, true) ? 'card, lorebook or notes changed since planning · cards still sent · review due'
+                : 'source changed; not injected'}`,
             preparation.campaign,
             workingPlanSummary(preparation, getSettings()),
             !preparation.workingPlan && preparation.rpBrief && `RP OPERATING BRIEF (private)\n${preparation.rpBrief}`,
@@ -4081,6 +4146,11 @@ async function mountUI() {
     root.querySelector('[data-setting="future-canon"]').addEventListener('change', e => {
         s.futureCanon = e.target.checked; save(); renderFutureBoard();
     });
+    root.querySelector('[data-setting="future-background"]').addEventListener('change', e => {
+        s.futureBackground = e.target.checked;
+        generationGuideSelection = null;
+        save(); renderBoard();
+    });
     root.querySelector('[data-setting="future-capacity"]').addEventListener('change', e => {
         s.futureCapacity = futureCapacity(e.target.value); e.target.value = s.futureCapacity; save(); renderFutureBoard();
     });
@@ -4211,6 +4281,8 @@ function refreshControls(root = document.querySelector(`#${EXTENSION_ID}-setting
     if (futureEnabled) futureEnabled.checked = s.futureEnabled !== false;
     const futureCanon = root.querySelector('[data-setting="future-canon"]');
     if (futureCanon) futureCanon.checked = s.futureCanon !== false;
+    const futureBackground = root.querySelector('[data-setting="future-background"]');
+    if (futureBackground) futureBackground.checked = s.futureBackground === true;
     const futureCount = root.querySelector('[data-setting="future-capacity"]');
     if (futureCount) futureCount.value = futureCapacity(s.futureCapacity);
     const futureCadence = root.querySelector('[data-setting="future-interval"]');

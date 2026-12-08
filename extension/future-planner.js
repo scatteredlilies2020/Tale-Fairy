@@ -1,7 +1,7 @@
 import { CAMPAIGN_MARKER, campaignUsable, check } from './campaign-planner.js?chapter-labels=1&portable-frame=1&world-frame=1&creative-planning=1&present-future=1&player-cards=1&story-cards=1&ensemble-pressure=1&concise-arcs=1&story-structure=1&relaxed-conditions=1&concise-prompts=1&autonomous-life=1&future-entry=1&story-life=1&story-lifecycle=1&story-horizons=1&story-progression=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&persistent-entry=1&future-controls=1&writer-target=2&writer-fit=1&resource-policy=1&causal-effects=1&world-initiative=1&weighted-influences=2&future-bridges=1&world-frame-activities=1';
-import { storyInputTokens } from './story-budget.js?portable-frame=1&creative-planning=1&player-cards=1&story-cards=1&ensemble-pressure=1&story-structure=1&concise-prompts=1&story-life=1&story-horizons=1&story-throughline=1&future-controls=1&writer-target=2&writer-fit=1&resource-policy=1&causal-effects=1&world-initiative=1&weighted-influences=2&future-bridges=1';
+import { storyInputTokens } from './story-budget.js?portable-frame=1&creative-planning=1&player-cards=1&story-cards=1&ensemble-pressure=1&story-structure=1&concise-prompts=1&story-life=1&story-horizons=1&story-throughline=1&future-controls=1&writer-target=2&writer-fit=1&resource-policy=1&causal-effects=1&world-initiative=1&weighted-influences=2&future-bridges=1&same-chat-retention=1';
 import { jsonrepair } from './vendor/jsonrepair/regular/jsonrepair.js';
-import { FUTURE_CAUSAL_RULES, FUTURE_CAUSAL_SCOPE } from './future-causality.js?causal-futures=1&weighted-influences=2&future-bridges=1';
+import { FUTURE_CAUSAL_RULES, FUTURE_CAUSAL_SCOPE } from './future-causality.js?causal-futures=1&weighted-influences=2&future-bridges=1&same-chat-retention=1';
 
 export const FUTURE_KEY = 'taleFairyFuture';
 export const FUTURE_ATTEMPT_KEY = 'taleFairyFutureAttempt';
@@ -71,14 +71,22 @@ export function validFuture(value) {
         return true;
     } catch { return false; }
 }
-export function usableFuture(snapshot, fingerprint) {
-    return validFuture(snapshot.state) && snapshot.state.revision > 0
-        && campaignUsable(snapshot.state, { ...snapshot, fingerprint });
+export function usableFuture(snapshot, fingerprint, keepDriftedReference = false) {
+    const state = snapshot.state;
+    if (!validFuture(state) || !(state.revision > 0)) return false;
+    const context = { ...snapshot, fingerprint };
+    if (campaignUsable(state, context)) return true;
+    // Same chat and transcript: a drifted card, book, persona or note does not
+    // retire saved future chapters. They keep informing card reviews and
+    // future updates until a fresh outlook replaces them.
+    return keepDriftedReference === true && state.source?.chatId === snapshot.chatId
+        && campaignUsable(state, { ...context, referenceHash: state.source.referenceHash });
 }
-export function futureReceipts(metadata, snapshot, fingerprint) {
+export function futureReceipts(metadata, snapshot, fingerprint, keepDriftedReference = false) {
     const receipts = metadata?.[FUTURE_RECEIPTS_KEY];
     return (Array.isArray(receipts) ? receipts : []).filter(item => item && typeof item.id === 'string'
-        && campaignUsable(item, { ...snapshot, fingerprint })).slice(-32);
+        && campaignUsable(item, keepDriftedReference === true && item.source?.chatId === snapshot.chatId
+            ? { ...snapshot, fingerprint, referenceHash: item.source.referenceHash } : { ...snapshot, fingerprint })).slice(-32);
 }
 export function futureTimeSignal(messages) {
     // Explicit author direction only. Narrative changes are interpreted by the
@@ -129,7 +137,7 @@ export function futureInput(common, snapshot, fingerprint) {
     const context = JSON.parse(common.prompt);
     delete context.recent_card_names;
     // The current preparation remains creative background, not accepted history.
-    const usable = usableFuture(snapshot, fingerprint);
+    const usable = usableFuture(snapshot, fingerprint, true);
     const options = snapshot.futureOptions || futureOptions();
     const mode = snapshot.futureMode === 'reroll' ? 'reroll' : 'update';
     const saved = usable ? [...snapshot.state.cards, ...(snapshot.state.parkedCanon || [])] : [];
@@ -238,7 +246,7 @@ export async function futurePass({ state, input, source, generate }) {
 
 // Separate from current preparation; never call this from the writer serializer.
 export function futureForDirector(outlook, snapshot, fingerprint, receipts = [], options = futureOptions()) {
-    if (!usableFuture({ ...snapshot, state: outlook }, fingerprint)) return [];
+    if (!usableFuture({ ...snapshot, state: outlook }, fingerprint, true)) return [];
     const blocked = new Set(receipts.map(r => r.id));
     return outlook.cards.filter(c => !blocked.has(c.id) && (options.includeCanon || c.category !== 'Canon')).slice(0, options.capacity);
 }

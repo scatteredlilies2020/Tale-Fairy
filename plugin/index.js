@@ -7,7 +7,7 @@ import { anthropicErrorText, anthropicHeaders, anthropicMessagesUrl, anthropicMo
     isAnthropicStreamEvent, isMissingRoute, normalizeAnthropicModels, openAICompatibleCompletion, readAnthropicMessage } from './anthropic.js';
 
 const PLUGIN = 'tale-fairy';
-const VERSION = '0.20.22';
+const VERSION = '0.20.23';
 const SECRETS_FILE = 'secrets.json';
 const storageMigration = createStorageMigrationManager();
 const jobs = new Map();

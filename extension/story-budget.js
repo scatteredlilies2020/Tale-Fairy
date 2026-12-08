@@ -141,7 +141,7 @@ export function storyContextPayload(material, authored, { legacyContracts = fals
         } : {}),
         ...(material.length ? { ...(legacyContracts && followThrough ? { development_contract: DEVELOPMENT_CONTRACT } : {}), [storyStructure ? 'story_context' : 'possible_developments']: material } : {}),
         ...(currentBridges.length ? {
-            bridge_basis: 'story_bridges are possible connections from present conditions to a later story. Open fitting opportunities through NPC/world activity, with acceptance, timing and outcomes left to play. They are not accepted events, an ordered itinerary, a requirement to finish every current thread, or permission to restore defeated causes. Once introduced, develop the resulting situation rather than repeating its invitation.',
+            bridge_basis: 'story_bridges are possible connections from present conditions to a later story. Open fitting opportunities through NPC/world activity, with acceptance, timing and outcomes left to play. A low-weight or distant bridge is usually ambient: characters mentioning, discussing or hearing about its subject through talk, rumour, news or gossip, without any of the later story\'s events happening yet. They are not accepted events, an ordered itinerary, a requirement to finish every current thread, or permission to restore defeated causes. Once introduced, develop the resulting situation rather than repeating its invitation.',
             story_bridges: currentBridges.map(({ title, basis, opening, effects }) => ({ toward: title, basis, opening, effects })),
         } : {}),
         ...(legacyContracts && material.some(entry => entry.story_goal) ? { story_goal_contract: STORY_GOAL_CONTRACT } : {}),

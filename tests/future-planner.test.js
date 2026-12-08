@@ -626,3 +626,30 @@ test('changing size targets while a future response runs preserves the paid resu
     assert.equal(h.calls.length, 1);
     assert.equal(h.metadata[f.FUTURE_KEY].cards.length, 1);
 });
+
+test('saved future chapters keep informing card reviews and future updates through reference drift in the same chat', async () => {
+    const first = await planned(undefined, [card()]);
+    const current = pure(first.state).s;
+    const drifted = { ...current, referenceHash: 'ref-after-a-card-or-lorebook-edit' };
+    const options = current.futureOptions;
+    assert.deepEqual(f.futureForDirector(first.state, current, fingerprint, [], options), [card()]);
+    assert.equal(f.usableFuture({ ...drifted, state: first.state }, fingerprint), false, 'the strict result stays strict');
+    assert.deepEqual(f.futureForDirector(first.state, drifted, fingerprint, [], options), [card()],
+        'a drifted card, book or note does not remove future chapters from the card planner');
+    assert.deepEqual(JSON.parse(f.futureInput(common(base()), drifted, fingerprint).prompt).previous_future, [card()],
+        'a future update continues from the saved chapters instead of starting over');
+    const appended = { ...drifted, messages: [...drifted.messages, { is_user: false, mes: 'Later accepted play.' }] };
+    assert.deepEqual(f.futureForDirector(first.state, appended, fingerprint, [], options), [card()]);
+    const edited = { ...drifted, messages: drifted.messages.map((message, index) => index ? message : { ...message, mes: 'An edited opening.' }) };
+    assert.deepEqual(f.futureForDirector(first.state, edited, fingerprint, [], options), [], 'edited play still withholds them');
+    assert.deepEqual(f.futureForDirector(first.state, { ...current, chatId: 'another-chat' }, fingerprint, [], options), [],
+        'another chat never sees them');
+
+    const receipt = { id: card().id, action: 'adopt', chapterId: 'c1', reason: 'Accepted play made it current.', source: first.state.source };
+    const metadata = { [f.FUTURE_RECEIPTS_KEY]: [receipt] };
+    assert.deepEqual(f.futureReceipts(metadata, drifted, fingerprint), [], 'strict callers keep the old rule');
+    assert.deepEqual(f.futureReceipts(metadata, drifted, fingerprint, true), [receipt], 'an adopted chapter stays adopted');
+    assert.deepEqual(f.futureReceipts(metadata, edited, fingerprint, true), []);
+    const blocked = f.futureForDirector(first.state, drifted, fingerprint, f.futureReceipts(metadata, drifted, fingerprint, true), options);
+    assert.deepEqual(blocked, [], 'the card planner is not offered an already adopted chapter again');
+});

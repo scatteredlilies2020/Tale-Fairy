@@ -135,7 +135,7 @@ test('actual generation uses the complete campaign, without old scene directives
     assert.equal(generationContextEntries(h.context.chatMetadata[GENERATION_CONTEXT_KEY]).length, 1);
 });
 
-test('reload and appended exchanges retain compatible campaign preparation; edits and references invalidate it', () => {
+test('reload and appended exchanges retain compatible campaign preparation; edits invalidate it while references keep it', () => {
     const h = generationHarness(messages());
     attach(h);
     const original = h.prepare().payload;
@@ -147,7 +147,7 @@ test('reload and appended exchanges retain compatible campaign preparation; edit
     assert.equal(h.prepare().payload, original);
     h.context.card = { persona: 'Changed source rules.' };
     h.scope.generationGuideSelection = null;
-    assert.equal(h.prepare().payload, '');
+    assert.equal(h.prepare().payload, original, 'a changed card keeps the compatible campaign in the writer prompt');
     h.context.card = {};
     h.context.chat[0].mes = 'The show has not happened.';
     h.scope.generationGuideSelection = null;
@@ -231,13 +231,13 @@ for (const type of ['normal', 'swipe', 'regenerate']) test(`${type} keeps prepar
     assert.equal(h.calls.length + reopened.calls.length, 0);
 });
 
-test('budget tolerance does not admit changed lore, instructions, cards, or accepted source', () => {
+test('budget tolerance does not admit changed accepted source; drifted lore, instructions and cards keep the saved packet', () => {
     for (const change of [
         h => { h.scope.worldInfoCache.set('Story', { entries: { 1: { content: 'Changed fact.' } } }); },
         h => { h.scope.selected_world_info = ['Other']; },
         h => { h.context.chatMetadata.note_prompt = 'New author instruction.'; },
         h => { h.context.card = { description: 'Changed character.' }; },
-        h => { h.context.chat[0].mes = 'Changed accepted history.'; },
+        h => { h.context.chat[0].mes = 'Changed accepted history.'; return true; },
         h => { h.scope.getWorldInfoSettings = () => ({ world_info_depth: 8, world_info_budget: 25 }); },
     ]) {
         const h = generationHarness(messages());
@@ -246,10 +246,11 @@ test('budget tolerance does not admit changed lore, instructions, cards, or acce
         h.scope.getWorldInfoSettings = () => ({ world_info_depth: 2, world_info_budget: 20 });
         attach(h);
         assert.ok(h.prepare().payload);
+        const original = h.prepare().payload;
         h.scope.getWorldInfoSettings = () => ({ world_info_depth: 2, world_info_budget: 25 });
-        change(h);
+        const editedPlay = Boolean(change(h));
         h.scope.generationGuideSelection = null;
-        assert.equal(h.prepare().payload, '');
+        assert.equal(h.prepare().payload, editedPlay ? '' : original);
     }
 });
 
@@ -294,20 +295,20 @@ test('upgrade preserves a proven legacy campaign and retry packet before later b
     assert.equal(reopened.calls.length, 0);
 });
 
-test('upgrade never guesses an unmatched old budget or bypasses changed source/reference checks', async () => {
+test('upgrade never guesses an unmatched old budget; only changed accepted play withholds a drifted retry packet', async () => {
     for (const change of [
         h => { h.scope.getWorldInfoSettings = () => ({ world_info_depth: 2, world_info_budget: 25, world_info_budget_cap: 0 }); },
         h => { h.context.card = { description: 'A different character.' }; },
         h => { h.context.chatMetadata.note_prompt = 'Different author instructions.'; },
-        h => { h.context.chat[0].mes = 'Different accepted history.'; },
+        h => { h.context.chat[0].mes = 'Different accepted history.'; return true; },
     ]) {
         const h = generationHarness(messages());
-        const { metadata } = legacyBudgetPlan(h);
+        const { metadata, payload } = legacyBudgetPlan(h);
         const reopened = generationHarness([...messages(), { is_user: false, mes: 'Discarded reply.' }], metadata.livingWorldGuide, metadata);
         reopened.scope.getWorldInfoSettings = h.scope.getWorldInfoSettings;
-        change(reopened);
+        const editedPlay = Boolean(change(reopened));
         await reopened.emit('GENERATION_STARTED', 'swipe');
-        assert.equal(reopened.prepare('swipe').payload, '');
+        assert.equal(reopened.prepare('swipe').payload, editedPlay ? '' : payload);
         assert.equal(reopened.calls.length, 0);
     }
 });

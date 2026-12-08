@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { DEVELOPMENT_CONTRACT, STORY_GOAL_CONTRACT, STORY_GOALS_CONTRACT } from '../extension/story-budget.js';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -1036,7 +1037,8 @@ test('reference changes offer only private story-map reconsideration and reserve
     await h.scope.analyzeCampaignNow({ manual: true });
     const old = structuredClone(h.state().campaignPreparation);
     h.context.card = { scenario: 'The harbor community, not the earlier concert premise.' };
-    assert.equal(h.prepare().payload, '');
+    assert.match(h.prepare().payload, /rp_orientation.*Neighborhood activities and shared projects sustain this RP\./,
+        'saved cards and the World Frame stay in the writer prompt until the reference review lands');
     await h.scope.analyzeCampaignNow({ manual: true });
     const input = JSON.parse(h.requests[1].prompt);
     assert.deepEqual(input.previous_preparation.nodes, []);
@@ -1048,6 +1050,67 @@ test('reference changes offer only private story-map reconsideration and reserve
     assert.equal(input.new_id_prefix, 'r2-');
     assert.equal(h.state().campaignPreparation.workingPlan.storyStructure.nodes[0].id, 'r2-kitchen');
     assert.equal(validCampaignState(h.state().campaignPreparation), true);
+});
+
+test('saved cards and the World Frame survive reference drift but still yield to an edited transcript', async () => {
+    const h = browser(async ({ prompt }) => envelope(directorReply(prompt)), defaultState(), { director: true });
+    await h.scope.analyzeCampaignNow({ manual: true });
+    const frame = /rp_orientation.*Neighborhood activities and shared projects sustain this RP\./;
+    const original = h.prepare().payload;
+    assert.match(original, frame);
+    const calls = h.requests.length;
+    h.context.card = { description: 'A changed character sheet.' };
+    h.context.chatMetadata.note_prompt = 'A new author note.';
+    h.scope.generationGuideSelection = null;
+    const kept = h.prepare();
+    assert.equal(kept.preparedUsable, true);
+    assert.equal(kept.horizonsOnly, false);
+    assert.equal(kept.payload, original, 'a changed card or note does not remove the saved cards');
+    h.context.chat[0].mes = 'An edited opening.';
+    h.scope.generationGuideSelection = null;
+    const withheld = h.prepare();
+    assert.equal(withheld.preparedUsable, false, 'an edited transcript still withholds the saved cards');
+    assert.doesNotMatch(withheld.payload, /Neighborhood activities and shared projects sustain this RP\./);
+    assert.equal(h.requests.length, calls, 'deciding what to send spends no planner calls');
+});
+
+test('background links to saved future chapters are inserted without a planner call and can be switched off', async () => {
+    const h = browser(async ({ prompt }) => envelope(directorReply(prompt)), defaultState(), { director: true });
+    await h.scope.analyzeCampaignNow({ manual: true });
+    const calls = h.requests.length;
+    Object.assign(h.settings, { futureEnabled: true, futureBackground: true });
+    // Planned against older inputs (drifted reference) and before any current
+    // message: the same-chat rule keeps it usable for background links.
+    h.context.chatMetadata.taleFairyFuture = { version: 1, revision: 1, cards: [
+        { id: 'f1-azkaban', category: 'Canon', title: 'A breakout from Azkaban',
+            premise: 'A prisoner escapes the wizard prison and the Ministry searches for him.',
+            pressures: [{ label: 'Manhunt', pressure: 'Dementors are stationed around the school.' }],
+            favors: '', prevents: '', timing: '', transition: 'The escape is reported in the newspapers.', outlook: '' },
+        { id: 'f2-tournament', category: 'Original', title: 'A revived tournament', premise: 'Two rival schools compete again.',
+            pressures: [], favors: '', prevents: '', timing: '', transition: '', outlook: '' },
+        { id: 'f3-later', category: 'Original', title: 'A later prospect', premise: 'Something further off.',
+            pressures: [], favors: '', prevents: '', timing: '', transition: '', outlook: '' },
+    ], source: { chatId: 'story', referenceHash: 'planned-against-older-inputs', messageCount: 0,
+        fingerprint: createHash('sha256').update('[]').digest('hex') } };
+    const plain = h.prepare().payload;
+    assert.match(plain, /"story_bridges":\[/, 'the writer receives a link without any planner call');
+    assert.match(plain, /A breakout from Azkaban/);
+    assert.match(plain, /The escape is reported in the newspapers\./, 'the opening uses the saved connection text');
+    assert.match(plain, /Dementors are stationed around the school\./, 'the first saved pressure travels with the link');
+    assert.match(plain, /A revived tournament/);
+    assert.doesNotMatch(plain, /A later prospect/, 'one or two links; the rest are optional');
+    assert.match(plain, /"weight":1/, 'background links carry the lowest nudge');
+    assert.equal(h.requests.length, calls, 'no planner request was made');
+    assert.equal(h.state().campaignPreparation.workingPlan.storyStructure.bridges, undefined, 'the saved plan is not rewritten');
+    assert.ok(h.statuses.some(status => /background link to 2 saved future chapters/.test(status)), 'the panel says what was added');
+
+    h.scope.generationGuideSelection = null;
+    h.settings.futureBackground = false;
+    assert.doesNotMatch(h.prepare().payload, /story_bridges/, 'switched off: future chapters only feed card planning');
+    h.settings.futureBackground = true;
+    h.settings.futureEnabled = false;
+    h.scope.generationGuideSelection = null;
+    assert.doesNotMatch(h.prepare().payload, /story_bridges/, 'disabled future planning adds nothing');
 });
 
 test('regeneration reviews a verified pre-reply map without importing discarded-response details', async () => {
@@ -1489,10 +1552,14 @@ for (const withInitiative of [false, true]) test(`conditional futures ${withInit
     assert.equal(h.requests.length, calls, 'preview, reload and cache replay spend no provider calls');
 });
 
-for (const change of ['edit', 'reference', 'clear', 'legacy']) test(`retained future packet rejects ${change}`, async () => {
+for (const change of ['edit', 'reference', 'clear', 'legacy']) test(`retained future packet ${change === 'reference' ? 'survives' : 'rejects'} ${change}`, async () => {
     const h = browser(outlookResponse, defaultState(), { split: true });
     await h.scope.analyzeCampaignNow();
     for (let i = 0; i < 3; i++) h.context.chat.push({ is_user: false, name: 'Mara', mes: `Later play ${i}` });
+    // A drifted card, book or note does not retire saved future possibilities;
+    // edited play, cleared material and legacy formats still withhold them.
+    const retained = change === 'reference' ? h.prepare().payload : '';
+    if (change === 'reference') h.scope.generationGuideSelection = null;
     if (change === 'edit') h.context.chat[0].mes = 'An edited branch.';
     if (change === 'reference') h.context.card = { scenario: 'A different premise.' };
     if (['clear', 'legacy'].includes(change)) {
@@ -1508,7 +1575,7 @@ for (const change of ['edit', 'reference', 'clear', 'legacy']) test(`retained fu
         assert.equal(validCampaignState(state.campaignPreparation), true);
         h.context.chatMetadata = saveState(h.context.chatMetadata, state);
     }
-    assert.equal(h.prepare().payload, '');
+    assert.equal(h.prepare().payload, change === 'reference' ? retained : '');
 });
 
 test('legacy scene packets still expire when their lifetime shortens, without reviving on reload', async () => {
