@@ -139,3 +139,66 @@ test('astral characters are never split between source fragments', async () => {
     }
     assert.equal(fragments.map(f => f.text).join(''), JSON.stringify(JSON.parse(prompt).story_summary));
 });
+
+test('a review carrying more messages than the window holds keeps the newest exchange exact and reads every older message in full', async () => {
+    const message = (index, role, content) => ({ index, role, name: role === 'user' ? 'Player' : '', content });
+    const accepted = [message(0, 'assistant', 'Opening scene. '.repeat(300)),
+        ...Array.from({ length: 8 }, (_, n) => message(n + 1, n % 2 ? 'assistant' : 'user', `Earlier turn ${n + 1}. I chose door ${n + 1}. `.repeat(120))),
+        message(9, 'user', 'I open the last door.'), message(10, 'assistant', 'The last door opens.')];
+    const input = { coverage: { reviewed_before: 0, supplied_messages: accepted.length, omitted_context: 'Only supplied accepted spans prove new outcomes.' },
+        accepted_messages: accepted, previous_preparation: { nodes: [{ id: 'r1-door', title: 'Doors' }] } };
+    const original = JSON.stringify(input), fragments = [], calls = [];
+    const result = JSON.parse(await chunkPlannerContext({ ...settings, prompt: original,
+        generate: async (body, readingSystem, readingSchema, options) => {
+            calls.push(storyInputTokens(body, readingSystem, readingSchema) + options.responseTokens);
+            fragments.push(...JSON.parse(body).fragments);
+            return notes('The player chose doors 1 to 8 in order.');
+        } }));
+    // Every older message reached a reading request, whole and in order.
+    const older = fragments.filter(f => f.source === 'Older accepted play and player contributions (exact messages)');
+    assert.ok(calls.length >= 3, 'the backlog needs several bounded readings');
+    // Each reading stays inside the window together with its own note allowance.
+    for (const tokens of calls) assert.ok(tokens + 512 <= settings.contextLimit, String(tokens));
+    assert.equal(older.map(f => f.text).join(''), JSON.stringify(accepted.slice(0, accepted.length - result.accepted_messages.length)));
+    assert.deepEqual(older.map(f => f.offset), older.map((_, position) => position ? older[position - 1].offset + older[position - 1].text.length : 0));
+    // The newest exchange is supplied exactly as stored; nothing else changed.
+    const kept = result.accepted_messages;
+    assert.equal(kept.length, 2);
+    assert.deepEqual(kept, accepted.slice(-2));
+    assert.deepEqual(result.previous_preparation, input.previous_preparation);
+    assert.deepEqual(result.coverage, { ...input.coverage, supplied_messages: 2, older_play_read_in_full: 9 });
+    assert.match(result.context_reading.older_play, /9 earlier accepted messages.*read them in full.*player's own words and direction/s);
+    assert.match(result.context_reading.notes.join('\n'), /doors 1 to 8/);
+    assert.ok(storyInputTokens(JSON.stringify(result), settings.system, schema) + 1000 + 512 <= settings.contextLimit);
+    assert.equal(JSON.stringify(input), original, 'the stored input is never edited');
+});
+
+test('older play is only read when the protected context cannot fit, and then as few newest messages as needed stay exact', async () => {
+    const message = (index, role, content) => ({ index, role, content });
+    // Three large older messages and four small recent ones: keeping the newest
+    // four is enough, so exactly those stay and the three others are read.
+    const input = { accepted_messages: [message(0, 'user', 'Old. '.repeat(600)), message(1, 'assistant', 'Old. '.repeat(600)),
+        message(2, 'user', 'Old. '.repeat(600)), message(3, 'assistant', 'Recent.'), message(4, 'user', 'Now.'),
+        message(5, 'assistant', 'Now.'), message(6, 'user', 'Now.')] };
+    const original = JSON.stringify(input);
+    assert.ok(storyInputTokens(original, settings.system, settings.schema) > settings.contextLimit - 512 - settings.outputTokens);
+    const fragments = [];
+    let calls = 0;
+    const result = JSON.parse(await chunkPlannerContext({ ...settings, prompt: original,
+        generate: async body => { calls++; fragments.push(...JSON.parse(body).fragments); return notes('Older play.'); } }));
+    assert.ok(calls >= 1);
+    assert.equal(fragments.map(f => f.text).join(''), JSON.stringify(input.accepted_messages.slice(0, 3)));
+    assert.deepEqual(result.accepted_messages, input.accepted_messages.slice(-4));
+    assert.match(result.context_reading.older_play, /^3 earlier accepted messages/);
+    assert.equal(result.coverage, undefined, 'a payload without coverage gains none');
+    assert.equal(JSON.stringify(input), original);
+});
+
+test('a newest exchange that cannot fit by itself still stops before any reading request', async () => {
+    for (const count of [3, 1]) {
+        const accepted = Array.from({ length: count }, (_, index) => ({ index, role: index % 2 ? 'assistant' : 'user', content: 'Protected. '.repeat(1500) }));
+        await assert.rejects(chunkPlannerContext({ ...settings,
+            prompt: JSON.stringify({ accepted_messages: accepted, story_summary: { text: 'Background. '.repeat(3000) } }),
+            generate: () => assert.fail('Exact recent play that cannot fit is reported before paying for readings') }), /protected context.*No context-reading request sent/);
+    }
+});

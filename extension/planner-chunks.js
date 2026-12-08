@@ -38,6 +38,13 @@ export function readPlannerNotes(result) {
 
 // No stored source is edited. Only background can be distilled: author direction,
 // exact accepted messages and previous preparation remain in the final request.
+// One case needs more than that. A review must carry every player contribution
+// that no review has covered yet, and once a chat's reference changes that is
+// every message the player has written. A long chat cannot hold them beside the
+// newest exchange in any window, and refusing left such chats without a review
+// for good, because each failed review covered nothing. Nothing is dropped: the
+// newest messages stay exact and a reading request reads the older ones in
+// full, like other background.
 export function readingSources(payload) {
     const fixed = structuredClone(payload), sources = [];
     if (fixed.story_summary) {
@@ -56,9 +63,30 @@ export function readingSources(payload) {
 }
 
 const readingPrompt = (fragments, outputTokens) => JSON.stringify({ task: 'Read every supplied fragment; retain its provenance.', output_token_budget: outputTokens, fragments });
-const packet = (fixed, notes) => JSON.stringify({ ...fixed, context_reading: {
+const packet = (fixed, notes, olderPlay = 0) => JSON.stringify({ ...fixed, context_reading: {
     provenance: 'AI-distilled background, not new evidence or accepted events. Every source fragment was supplied to a reading request. Notes are lossy; exact recent play and author instructions take precedence. Original sources remain stored unchanged.', notes,
+    ...(olderPlay ? { older_play: `${olderPlay} earlier accepted messages are not repeated in accepted_messages: the reading requests read them in full and the notes summarize them as accepted history. Player statements among them remain the player\'s own words and direction, not proposals. The newest messages in accepted_messages are supplied directly.` } : {}),
 } });
+
+// The newest exchange stays exact in the final request. Each step keeps fewer
+// messages only when the previous one still does not fit.
+const EXACT_RECENT_PLAY = [4, 2];
+const OLDER_PLAY = 'Older accepted play and player contributions (exact messages)';
+
+// Moves every accepted message but the newest `keep` into one reading source.
+// Returns how many messages moved, or 0 when there is nothing to move.
+function readOlderPlay(fixed, sources, accepted, keep) {
+    if (!Array.isArray(accepted) || accepted.length <= keep) return 0;
+    const older = accepted.slice(0, accepted.length - keep), newest = accepted.slice(accepted.length - keep);
+    fixed.accepted_messages = newest;
+    const document = sources.find(item => item.source === OLDER_PLAY);
+    if (document) document.text = JSON.stringify(older);
+    else sources.push({ source: OLDER_PLAY, text: JSON.stringify(older) });
+    if (fixed.coverage && typeof fixed.coverage === 'object') {
+        fixed.coverage = { ...fixed.coverage, supplied_messages: newest.length, older_play_read_in_full: older.length };
+    }
+    return older.length;
+}
 
 export async function chunkPlannerContext({ prompt, system, schema, contextLimit, outputTokens = 3000,
     measure = async (p, s, c) => storyInputTokens(p, s, c), readingOutputTokens = tokens => tokens, plannerMarker = '',
@@ -68,7 +96,16 @@ export async function chunkPlannerContext({ prompt, system, schema, contextLimit
     const finalBudget = contextLimit - PLANNER_CONTEXT_RESERVE - outputTokens;
     if (await measure(prompt, system, schema) <= finalBudget) return prompt;
     const { fixed, sources } = readingSources(JSON.parse(prompt));
-    const minimum = await measure(packet(fixed, []), system, schema);
+    const accepted = fixed.accepted_messages;
+    let olderPlay = 0;
+    let minimum = await measure(packet(fixed, []), system, schema);
+    for (const keep of EXACT_RECENT_PLAY) {
+        if (minimum + 512 <= finalBudget) break;
+        const moved = readOlderPlay(fixed, sources, accepted, keep);
+        if (!moved) continue;
+        olderPlay = moved;
+        minimum = await measure(packet(fixed, [], olderPlay), system, schema);
+    }
     if (!sources.length || minimum + 512 > finalBudget) throw Error('Planner protected context (author instructions, exact recent play and saved preparation) cannot fit with output headroom. No context-reading request sent; saved preparation is intact.');
     const noteTokens = Math.min(2048, Math.floor(contextLimit / 4), Math.floor((finalBudget - minimum) / 2));
     const readingSystem = plannerMarker ? `${plannerMarker}\n${READING_SYSTEM}` : READING_SYSTEM;
@@ -117,7 +154,7 @@ export async function chunkPlannerContext({ prompt, system, schema, contextLimit
     let notes = await consume(sources);
     for (let level = 0; level < 8; level++) {
         check();
-        const result = packet(fixed, notes);
+        const result = packet(fixed, notes, olderPlay);
         if (await measure(result, system, schema) <= finalBudget) {
             onProgress(`Context reading complete · ${calls} requests · preparing final plan`);
             return result;

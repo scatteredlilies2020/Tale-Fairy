@@ -218,7 +218,9 @@ archived preparations for an earlier exact prefix with the same chat and referen
 hash. That prefix may establish prior review coverage, not restore old proposals,
 consequences or writer material. Invalid/incomplete checkpoints, changed references
 and edits before the checkpoint cannot establish coverage. All subsequent player
-contributions remain required and whole; the archive itself is not sent.
+contributions remain required and whole; the archive itself is not sent. When they
+cannot fit the planner's window beside the latest exchange, reading requests read
+them in full rather than skipping any (see the reading note below).
 
 Rebuild is now request intent rather than an immediate reset. Only a successful
 validated pass archives and replaces the current preparation; preflight, provider
@@ -228,10 +230,16 @@ revision space. Attempt recording precedes input construction, so a real local
 validation failure displays zero requests rather than a previous successful request.
 
 There is no way to fit arbitrarily large required source text or unreviewed input
-losslessly into a fixed ceiling. The active planner therefore uses a soft target:
+verbatim into a fixed ceiling. The active planner therefore uses a soft target:
 send irreducible protected input intact, report its size, and respect any actual
-provider failure transactionally. There is no silent clipping or automatic paid
-summarization. Archive growth no
+provider failure transactionally. There is no silent clipping. Only when accepted
+messages cannot fit the planner's window at all does chunked reading step in: the
+newest exchange is sent exactly, and reading requests read the older accepted
+messages in full and return them as labelled notes, the same way they read
+oversized history and references. The coverage block records how many were read,
+and a newest exchange that cannot fit by itself still stops before any reading.
+Before this, such a review failed for good, because a failed review covered
+nothing and the next one carried the same messages again. Archive growth no
 longer raises normal prompt size; local archive storage itself is not bounded.
 
 ## Migration and compatibility
