@@ -24,6 +24,10 @@ export const DIRECTOR_SCHEMA = { name: 'tale_fairy_story_director_v9', instructi
     effectUpdates: { type: 'array', items: object({ id: text(80), effects: WEIGHTED_EFFECTS_SCHEMA }) },
     bridges: { type: 'array', items: STORY_BRIDGE_RESPONSE_SCHEMA },
 }, ['reviewAfter']) };
+// The request schema stays strict for providers; local acceptance also
+// tolerates an echoed prospect title, which is ignored on save.
+const BRIDGE_ECHO_SCHEMA = { ...DIRECTOR_SCHEMA.value.properties.bridges,
+    items: { ...STORY_BRIDGE_RESPONSE_SCHEMA, properties: { ...STORY_BRIDGE_RESPONSE_SCHEMA.properties, title: text(160) } } };
 // Optional for historical responses and saved swipe compatibility.
 DIRECTOR_SCHEMA.value.properties.futureDecisions = { type: 'array', items: object({
     id: text(100), action: { type: 'string', enum: ['adopt', 'retire'] },
@@ -142,7 +146,11 @@ export function directorInput(args, maxTokens) {
         previous_preparation: {
             nodes: previousNodes.map(storyNodeForPlanner),
             ...(previous_plan.storyStructure?.foundation ? { foundation: previous_plan.storyStructure.foundation } : {}),
-            ...(previous_plan.storyStructure?.bridges?.length ? { bridges: previous_plan.storyStructure.bridges } : {}),
+            // Saved bridges carry the prospect title. The request shows them in
+            // the response shape, since a planner shown a title tends to echo
+            // it and the response schema has no title field.
+            ...(previous_plan.storyStructure?.bridges?.length ? { bridges: previous_plan.storyStructure.bridges
+                .map(({ futureId, basis, opening, effects }) => ({ futureId, basis, opening, effects })) } : {}),
             ...(legacyFoundation || legacyNodeIds.length ? { required_effect_migration: {
                 foundation: legacyFoundation, node_ids: legacyNodeIds,
             } } : {}),
@@ -388,7 +396,10 @@ export async function directorPass({ state, input, source, generate }) {
             }
         }
         if (raw.bridges !== undefined) {
-            check(raw.bridges, DIRECTOR_SCHEMA.value.properties.bridges, '$.bridges');
+            // A title echoed from an older request or an inventive planner is
+            // ignored, never a reason to reject the paid response: the title
+            // always comes from the prospect below.
+            check(raw.bridges, BRIDGE_ECHO_SCHEMA, '$.bridges');
             const seen = new Set(), consumed = new Set(futureDecisions.map(decision => decision.id));
             plan.storyStructure.bridges = raw.bridges.flatMap(bridge => {
                 const prospect = futureIds.get(bridge.futureId);
@@ -396,7 +407,8 @@ export async function directorPass({ state, input, source, generate }) {
                     notices.push('Unavailable or consumed future bridge withheld'); return [];
                 }
                 seen.add(bridge.futureId);
-                return [{ ...structuredClone(bridge), title: prospect.title }];
+                const { title: _echoed, ...fields } = bridge;
+                return [{ ...structuredClone(fields), title: prospect.title }];
             });
         }
         // A build with prospects available should leave the writer at least one

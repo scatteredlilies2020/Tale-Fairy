@@ -251,6 +251,24 @@ test('a canon bridge sends only its grounded opening and does not adopt a future
     assert.equal(decode(next.state).story_bridges, undefined, 'bridges are renewed, not persistent invitations');
 });
 
+test('earlier bridges are requested without their title, and an echoed title is ignored instead of rejecting the reply', async () => {
+    const bridge = { futureId: future.id, basis: 'The appointment changes who can approach the household.',
+        opening: 'Existing political contacts can open exchanges about the candidates.', effects: [] };
+    const first = await pass({ ...response(), bridges: [bridge] }, emptyCampaign(), [future]);
+    assert.equal(first.accepted, true, first.error);
+    assert.equal(first.state.workingPlan.storyStructure.bridges[0].title, future.title, 'the saved bridge carries the prospect title');
+    const input = directorInput({ state: first.state, reference: { premise: 'An open-ended fantasy RP.' },
+        messages: [{ index: 0, role: 'user', content: 'The decree has been rendered.' }, { index: 1, role: 'assistant', content: 'The household acknowledges it.' }],
+        previousUsable: true, futureCards: [future] });
+    assert.deepEqual(JSON.parse(input.prompt).previous_preparation.bridges, [bridge], 'the planner sees the response shape it must answer in');
+    const echoed = await pass({ ...response(), bridges: [{ ...bridge, title: 'An echoed or invented title' }] }, first.state, [future]);
+    assert.equal(echoed.accepted, true, echoed.error);
+    assert.equal(echoed.state.workingPlan.storyStructure.bridges[0].title, future.title, 'the title still comes from the prospect');
+    const stray = await pass({ ...response(), bridges: [{ ...bridge, extra: 1 }] }, first.state, [future]);
+    assert.equal(stray.accepted, false);
+    assert.match(stray.error, /\$\.bridges\[0\]: unexpected extra/);
+});
+
 test('unknown, duplicate or consumed future bridges are withheld', async () => {
     const bridge = { futureId: future.id, basis: 'Present support.', opening: 'A possible connection.', effects: [] };
     const unknown = await pass({ ...response(), bridges: [{ ...bridge, futureId: 'missing' }] }, emptyCampaign(), [future]);
