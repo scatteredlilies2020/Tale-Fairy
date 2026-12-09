@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { allowedWikiApi, articlePassages, createResearchKeyStore, ENGINE_PROVIDERS, isPrivateAddress, normalizeResearchPlan, pageUrl,
+import { allowedWikiApi, articlePassages, createResearchKeyStore, ENGINE_PROVIDERS, isPrivateAddress, KEYLESS_ENGINES, normalizeResearchPlan, pageUrl,
     removeElements, resolveFandomApi, runResearch, validWikipediaLanguage } from '../plugin/research.js';
 import { init } from '../plugin/index.js';
 
@@ -169,11 +169,30 @@ test('keyed engines send the key only to their own endpoint and never visit resu
     }
 });
 
+test('Tavily without a key selects keyless access by header and sends no credential', async () => {
+    const network = fakeNetwork([['api.tavily.com/search', json({ results: [{ title: 'Astarion guide', url: 'https://example.org/astarion', content: 'Raise approval before the first long rest.' }] })]]);
+    const result = await runResearch({ plan: { queries: [{ q: 'Astarion romance approval', target: 'web' }] }, engine: { provider: 'tavily-keyless' }, key: 'a-key-that-must-not-be-sent' }, { fetchImpl: network.fetchImpl });
+    assert.equal(result.engine.configured, true, 'no key is required');
+    assert.equal(result.sources.length, 1);
+    assert.equal(result.sources[0].text, 'Raise approval before the first long rest.');
+    assert.equal(network.calls.length, 1);
+    const headers = network.calls[0].headers;
+    assert.equal(headers['X-Tavily-Access-Mode'], 'keyless');
+    assert.equal(Object.keys(headers).some(name => /authorization|api-key|x-api-key/iu.test(name)), false, 'no credential header is sent');
+    assert.equal(network.calls[0].body.api_key, undefined);
+    assert.ok(!JSON.stringify(network.calls[0]).includes('a-key-that-must-not-be-sent'));
+    assert.equal(KEYLESS_ENGINES.join(','), 'tavily-keyless');
+    const limited = fakeNetwork([['api.tavily.com/search', json({ detail: { error: 'Keyless rate limit reached. Sign up for a free API key to continue.' } }, 429)]]);
+    const refused = await runResearch({ plan: { queries: [{ q: 'Astarion', target: 'web' }] }, engine: { provider: 'tavily-keyless' } }, { fetchImpl: limited.fetchImpl });
+    assert.equal(refused.sources.length, 0);
+    assert.match(refused.notices[0], /Web search failed for "Astarion": Request failed \(HTTP 429\): Keyless rate limit reached\. Sign up for a free API key to continue\./);
+});
+
 test('a rejected key and a non-JSON SearXNG answer become notices', async () => {
     const rejected = fakeNetwork([['api.tavily.com', json({ detail: 'Unauthorized' }, 401)]]);
     const result = await runResearch({ plan: { queries: [{ q: 'Galadriel', target: 'web' }] }, engine: { provider: 'tavily' }, key: 'bad' }, { fetchImpl: rejected.fetchImpl });
     assert.deepEqual(result.sources, []);
-    assert.match(result.notices[0], /Web search failed for "Galadriel": Request failed \(HTTP 401\)/);
+    assert.match(result.notices[0], /Web search failed for "Galadriel": Request failed \(HTTP 401\): Unauthorized/, 'the service\'s own reason is kept');
     const searxng = fakeNetwork([['searx.example.org', () => new Response('<html>blocked</html>', { status: 200 })]]);
     const blocked = await runResearch({ plan: { queries: [{ q: 'Galadriel', target: 'web' }] }, engine: { provider: 'searxng', searxngUrl: 'https://searx.example.org' } }, { fetchImpl: searxng.fetchImpl });
     assert.equal(blocked.sources.length, 0);
@@ -262,5 +281,5 @@ test('plugin routes answer research, keep the key server-side and advertise the 
     } finally { fs.rmSync(other, { recursive: true, force: true }); }
     const removed = await call('DELETE /research-key');
     assert.equal(removed.payload.engine.configured, false);
-    assert.deepEqual(ENGINE_PROVIDERS, ['none', 'tavily', 'brave', 'exa', 'serper', 'searxng']);
+    assert.equal(ENGINE_PROVIDERS.join(','), 'none,tavily,brave,exa,serper,tavily-keyless,searxng');
 });

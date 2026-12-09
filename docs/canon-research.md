@@ -16,7 +16,10 @@ An original setting gets `search=false` and nothing is looked up. A failed looku
 
 - **Wikipedia** and the franchise's **Fandom wiki** need no key. The planner's wiki guess is verified against the wiki before it is used; a confirmed wiki is remembered while the server runs.
 - **Custom wiki API**: an `https` MediaWiki `api.php` address, such as a wiki.gg or an official wiki. It is asked first.
-- **Search engine** (optional): Tavily, Brave Search API, Exa, Serper, or a SearXNG instance. Use it for questions a fan wiki is unlikely to answer. Result pages are not visited; the planner receives each engine's own result text. The key is stored on the SillyTavern server beneath the signed-in user's data directory and is never sent to the browser.
+- **Search engine** (optional). Use it for questions a fan wiki is unlikely to answer. Result pages are not visited; the planner receives each engine's own result text.
+  - **Tavily without a key** needs no account. Tale Fairy asks for Tavily's keyless access mode with a single header and sends no credential. Tavily limits how often it answers without publishing the limit; when it refuses, the notice repeats Tavily's own explanation and planning continues without that lookup.
+  - **Tavily, Brave Search API, Exa or Serper** use a key. It is stored on the SillyTavern server beneath the signed-in user's data directory and is never sent to the browser.
+  - **SearXNG** uses an instance address you provide.
 
 For each wiki lookup Tale Fairy reads the article lead plus the paragraphs that match the question, with their section headings. Navigation, infoboxes, citations and reference lists are left out. Each source is capped at 1,500 characters and a lookup run at 7,000, so research stays a small part of the planner input.
 

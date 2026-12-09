@@ -13,7 +13,10 @@ export const RESEARCH_USER_AGENT = 'TaleFairyCanonResearch/1.0 (SillyTavern Tale
 export const RESEARCH_LIMITS = Object.freeze({ queries: 8, resultsPerQuery: 3, sourceChars: 1500, totalChars: 7000,
     leadChars: 700, passages: 4, searchResults: 3, timeoutMs: 15000, maxBodyBytes: 3 * 1024 * 1024, concurrency: 3 });
 export const KEYED_ENGINES = Object.freeze(['tavily', 'brave', 'exa', 'serper']);
-export const ENGINE_PROVIDERS = Object.freeze(['none', ...KEYED_ENGINES, 'searxng']);
+// Tavily answers without an account when asked for its keyless access mode.
+// The allowance is unpublished and rate-limited; a saved key is never required.
+export const KEYLESS_ENGINES = Object.freeze(['tavily-keyless']);
+export const ENGINE_PROVIDERS = Object.freeze(['none', ...KEYED_ENGINES, ...KEYLESS_ENGINES, 'searxng']);
 export const RESEARCH_KEY_FILE = path.join('tale-fairy', 'research-key.json');
 
 const WIKIPEDIA_API = 'https://en.wikipedia.org/w/api.php';
@@ -190,6 +193,17 @@ async function readBody(response, maxBytes) {
     return Buffer.concat(chunks).toString('utf8');
 }
 
+// A refused request often states why (a spent allowance, a rate limit). Keep
+// the service's own short explanation so the user is told what to do next.
+function upstreamDetail(raw) {
+    try {
+        const payload = JSON.parse(raw);
+        const detail = payload?.detail?.error ?? payload?.detail ?? payload?.error;
+        const text = typeof detail === 'string' ? detail : typeof detail?.message === 'string' ? detail.message : '';
+        return text && !/[{}<>]/u.test(text) ? `: ${text.slice(0, 200)}` : '';
+    } catch { return ''; }
+}
+
 async function getBody(fetchImpl, url, options, { headers = {}, method = 'GET', body = null, limits }) {
     const response = await fetchImpl(url, {
         method,
@@ -199,7 +213,7 @@ async function getBody(fetchImpl, url, options, { headers = {}, method = 'GET', 
         signal: AbortSignal.timeout(limits.timeoutMs),
     });
     const raw = await readBody(response, limits.maxBodyBytes);
-    if (!response.ok) throw Object.assign(new Error(`Request failed (HTTP ${response.status})`), { status: 502 });
+    if (!response.ok) throw Object.assign(new Error(`Request failed (HTTP ${response.status})${upstreamDetail(raw)}`), { status: 502 });
     return raw;
 }
 
@@ -388,8 +402,10 @@ export async function resolveFandomApi(hint, franchise, { fetchImpl, limits = RE
 async function engineSearch(provider, query, { fetchImpl, key = '', searxngUrl = '', limits }) {
     const count = String(limits.searchResults);
     const trim = item => ({ title: cleanText(item.title, 160), url: httpUrl(item.url), text: cleanText(item.text, limits.sourceChars) });
-    if (provider === 'tavily') {
-        const payload = await getJson(fetchImpl, ENGINE_ENDPOINTS.tavily, null, { limits, method: 'POST', headers: { Authorization: `Bearer ${key}` },
+    if (provider === 'tavily' || provider === 'tavily-keyless') {
+        const payload = await getJson(fetchImpl, ENGINE_ENDPOINTS.tavily, null, { limits, method: 'POST',
+            // Keyless access is selected by this header; no credential is sent.
+            headers: provider === 'tavily' ? { Authorization: `Bearer ${key}` } : { 'X-Tavily-Access-Mode': 'keyless' },
             body: JSON.stringify({ query, search_depth: 'basic', max_results: limits.searchResults, include_answer: false, include_raw_content: false }) });
         return (payload?.results || []).map(item => trim({ title: item.title, url: item.url, text: item.content }));
     }
@@ -446,7 +462,7 @@ export async function runResearch(input, { fetchImpl = fetch, limits = RESEARCH_
     const engine = request.engine && typeof request.engine === 'object' ? request.engine : {};
     const provider = ENGINE_PROVIDERS.includes(engine.provider) ? engine.provider : 'none';
     const key = KEYED_ENGINES.includes(provider) ? String(request.key || '').trim() : '';
-    const engineConfigured = KEYED_ENGINES.includes(provider) ? Boolean(key) : provider === 'searxng';
+    const engineConfigured = KEYED_ENGINES.includes(provider) ? Boolean(key) : provider === 'searxng' || KEYLESS_ENGINES.includes(provider);
     if (engineConfigured && provider === 'searxng') {
         const base = normalizeApiUrl(engine.searxngUrl);
         const host = base ? new URL(base).hostname : '';
@@ -455,7 +471,7 @@ export async function runResearch(input, { fetchImpl = fetch, limits = RESEARCH_
         }
     }
     const searxngReady = engineConfigured && provider === 'searxng' && !notices.length;
-    const webReady = (KEYED_ENGINES.includes(provider) && Boolean(key)) || searxngReady;
+    const webReady = (KEYED_ENGINES.includes(provider) && Boolean(key)) || KEYLESS_ENGINES.includes(provider) || searxngReady;
 
     const wikis = [];
     const custom = allowedWikiApi(request.customWikiUrl, { custom: request.customWikiUrl });

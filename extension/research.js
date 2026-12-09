@@ -12,8 +12,10 @@ export const RESEARCH_MAX_QUERIES = 6;
 export const RESEARCH_RESPONSE_TOKENS = 700;
 export const RESEARCH_TOTAL_CHARS = 8000;
 export const RESEARCH_MODES = Object.freeze(['cached', 'fresh', 'manual']);
-export const RESEARCH_ENGINES = Object.freeze(['none', 'tavily', 'brave', 'exa', 'serper', 'searxng']);
+export const RESEARCH_ENGINES = Object.freeze(['none', 'tavily', 'tavily-keyless', 'brave', 'exa', 'serper', 'searxng']);
 export const KEYED_RESEARCH_ENGINES = Object.freeze(['tavily', 'brave', 'exa', 'serper']);
+// Answers without an account; its allowance is rate-limited and unpublished.
+export const KEYLESS_RESEARCH_ENGINES = Object.freeze(['tavily-keyless']);
 export const DEFAULT_RESEARCH_SETTINGS = Object.freeze({ researchEnabled: false, researchMode: 'cached', researchStaleDays: 14, researchFocus: '',
     researchEngine: 'none', researchSearxngUrl: '', researchWikiUrl: '', researchWikipediaLang: 'en' });
 
@@ -157,5 +159,5 @@ export function formatResearch(saved) {
 export function researchAvailability(settings = {}) {
     const engine = RESEARCH_ENGINES.includes(settings.researchEngine) ? settings.researchEngine : 'none';
     return { wikipedia: true, fandom: true, customWiki: /^https:\/\/\S+$/u.test(String(settings.researchWikiUrl || '').trim()),
-        web: KEYED_RESEARCH_ENGINES.includes(engine) || engine === 'searxng' };
+        web: KEYED_RESEARCH_ENGINES.includes(engine) || KEYLESS_RESEARCH_ENGINES.includes(engine) || engine === 'searxng' };
 }

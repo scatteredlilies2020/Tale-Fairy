@@ -44,7 +44,7 @@ import { normalizePlanningDepth, plannerBudgets, resolvePlannerBudgets } from '.
 import { relevantActors } from './evidence-selection.js?v=0.13.9';
 import { completionText } from './completion-response.js?v=0.14.22';
 import { DEFAULT_RESEARCH_SETTINGS, formatResearch, normalizeResearch, parseResearchPlan, readResearch, RESEARCH_KEY, RESEARCH_RESPONSE_TOKENS, RESEARCH_SCHEMA,
-    KEYED_RESEARCH_ENGINES, researchAvailability, researchContext, researchIsFresh, researchSummary, researchSystem } from './research.js?v=0.20.24&canon-research=1';
+    KEYED_RESEARCH_ENGINES, KEYLESS_RESEARCH_ENGINES, researchAvailability, researchContext, researchIsFresh, researchSummary, researchSystem } from './research.js?v=0.20.24&canon-research=2';
 import { sampleDirectorSignals } from './director-sampling.js?v=0.13.9';
 import { customOutputPayload, detachedPlannerFailure, isUnsupportedStructuredOutputError, negotiateOutputModes, plannerMessages, plannerOutputModes, plannerBudgetEnvelope, plannerPrompt, PLANNER_OUTPUT_MODE, stripStructuredOutputControls } from './output-negotiation.js?v=0.14.22&concise-prompts=1&horizon-links=3&portable-frame=1&prose-reading=1';
 import { clearPlannerRecoveryRepair, clearPlannerFailed, clearPlannerPending, markPlannerFailed, markPlannerPending, plannerFailedForSnapshot, plannerWasInterrupted, waitForPlannerHandoff } from './planner-lifecycle.js?v=0.13.10';
@@ -1336,6 +1336,7 @@ function refreshResearchControls(root = document.querySelector(`#${EXTENSION_ID}
     const engineStatus = root.querySelector('[data-role="research-engine-status"]');
     if (engineStatus) engineStatus.textContent = !s.researchEngine || s.researchEngine === 'none' ? 'Engine key: not needed for wikis'
         : s.researchEngine === 'searxng' ? 'Engine key: not needed for SearXNG'
+            : KEYLESS_RESEARCH_ENGINES.includes(s.researchEngine) ? `Engine key: not needed for ${s.researchEngine}`
             : researchEngineStatus === undefined ? 'Engine key: server unavailable'
                 : researchEngineStatus ? `Engine key: saved for ${researchEngineStatus}` : 'Engine key: none saved on the server';
     renderResearch(root);
@@ -4319,7 +4320,7 @@ async function mountUI() {
     uiMountPromise = (async () => {
     // Load the template relative to this module so the extension works from
     // third-party/Tale-Fairy as well as any legacy installation directory.
-    const response = await fetch(new URL(`./settings.html?v=${RUNTIME_VERSION}&progress=1&working-plan=1&soft-targets=1&story-map=1&story-goal=2&full-rebuild=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&fresh-summary=1&future-cards=1&future-controls=1&causal-futures=1&continuous-guidance=2&chat-maintenance=1&canon-research=1`, import.meta.url));
+    const response = await fetch(new URL(`./settings.html?v=${RUNTIME_VERSION}&progress=1&working-plan=1&soft-targets=1&story-map=1&story-goal=2&full-rebuild=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&fresh-summary=1&future-cards=1&future-controls=1&causal-futures=1&continuous-guidance=2&chat-maintenance=1&canon-research=2`, import.meta.url));
     if (!response.ok) {
         throw new Error(`Could not load Tale Fairy settings: ${response.status} ${response.statusText}`);
     }

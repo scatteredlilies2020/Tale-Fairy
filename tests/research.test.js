@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 
-import { DEFAULT_RESEARCH_SETTINGS, formatResearch, normalizeResearch, parseResearchPlan, readResearch, RESEARCH_KEY, RESEARCH_MAX_QUERIES, RESEARCH_SCHEMA,
+import { DEFAULT_RESEARCH_SETTINGS, formatResearch, KEYLESS_RESEARCH_ENGINES, normalizeResearch, parseResearchPlan, readResearch, RESEARCH_ENGINES, RESEARCH_KEY, RESEARCH_MAX_QUERIES, RESEARCH_SCHEMA,
     RESEARCH_TOTAL_CHARS, researchAvailability, researchContext, researchIsFresh, researchSummary, researchSystem } from '../extension/research.js';
 
 const DAY = 86400000;
@@ -128,6 +129,11 @@ test('the status line describes what is saved and what is available', () => {
     assert.deepEqual(researchAvailability({ researchEngine: 'tavily', researchWikiUrl: 'https://baldursgate3.wiki/api.php' }), { wikipedia: true, fandom: true, customWiki: true, web: true });
     assert.equal(researchAvailability({ researchEngine: 'unknown-engine' }).web, false);
     assert.equal(researchAvailability({ researchEngine: 'searxng' }).web, true);
+    assert.equal(researchAvailability({ researchEngine: 'tavily-keyless' }).web, true, 'web lookups are offered without a key');
+    assert.equal(KEYLESS_RESEARCH_ENGINES.includes('tavily-keyless'), true);
+    assert.equal(KEYLESS_RESEARCH_ENGINES.includes('tavily'), false, 'the keyed Tavily option still needs its key');
+    assert.equal(RESEARCH_ENGINES.includes('tavily-keyless'), true);
+    assert.match(readFileSync(new URL('../extension/settings.html', import.meta.url), 'utf8'), /<option value="tavily-keyless">/);
     assert.equal(researchAvailability({ researchWikiUrl: 'http://insecure.example/api.php' }).customWiki, false);
 });
 
