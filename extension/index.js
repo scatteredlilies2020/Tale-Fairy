@@ -45,7 +45,7 @@ import { relevantActors } from './evidence-selection.js?v=0.13.9';
 import { completionText } from './completion-response.js?v=0.14.22';
 import { DEFAULT_RESEARCH_SETTINGS, formatResearch, normalizeResearch, parseResearchPlan, readResearch, RESEARCH_KEY, RESEARCH_RESPONSE_TOKENS, RESEARCH_SCHEMA,
     KEYED_RESEARCH_ENGINES, KEYLESS_RESEARCH_ENGINES, RESEARCH_PLANNER_TIMEOUT_MS, RESEARCH_REASONING_MODES, researchAvailability, researchContext, researchIsFresh, researchModelSelection,
-    researchReasoningMode, researchSummary, researchSystem } from './research.js?v=0.20.24&canon-research=3';
+    researchReasoningMode, researchSummary, researchSystem } from './research.js?v=0.20.24&canon-research=4';
 import { sampleDirectorSignals } from './director-sampling.js?v=0.13.9';
 import { customOutputPayload, detachedPlannerFailure, isUnsupportedStructuredOutputError, negotiateOutputModes, plannerMessages, plannerOutputModes, plannerBudgetEnvelope, plannerPrompt, PLANNER_OUTPUT_MODE, stripStructuredOutputControls } from './output-negotiation.js?v=0.14.22&concise-prompts=1&horizon-links=3&portable-frame=1&prose-reading=1';
 import { clearPlannerRecoveryRepair, clearPlannerFailed, clearPlannerPending, markPlannerFailed, markPlannerPending, plannerFailedForSnapshot, plannerWasInterrupted, waitForPlannerHandoff } from './planner-lifecycle.js?v=0.13.10';
@@ -1261,7 +1261,11 @@ async function runCanonResearch({ force = false, onProgress = null } = {}) {
             let timedOut = false;
             deadline = setTimeout(() => { timedOut = true; controller.abort(new DOMException('The research model did not answer in time.', 'TimeoutError')); }, RESEARCH_PLANNER_TIMEOUT_MS);
             const plan = await requestAnalysisOnce(prompt, controller.signal, null, {
-                singleShot: true, systemPrompt: researchSystem(), schema: RESEARCH_SCHEMA, responseTokens: RESEARCH_RESPONSE_TOKENS,
+                // Not single-shot: this path retries once with reasoning enabled when
+                // a provider reports that reasoning is required, like the planner.
+                singleShot: false, compactOutput: true,
+                systemPrompt: researchSystem(), schema: RESEARCH_SCHEMA, responseTokens: RESEARCH_RESPONSE_TOKENS,
+                // '' inherits the planner's reasoning setting.
                 reasoningMode: researchReasoningMode(s), selection,
                 parseResponse: value => parseResearchPlan(extractJson(completionText(value))),
                 label: 'canon research', cacheNamespace: 'canon-research-v1',
@@ -4531,7 +4535,7 @@ async function mountUI() {
     uiMountPromise = (async () => {
     // Load the template relative to this module so the extension works from
     // third-party/Tale-Fairy as well as any legacy installation directory.
-    const response = await fetch(new URL(`./settings.html?v=${RUNTIME_VERSION}&progress=1&working-plan=1&soft-targets=1&story-map=1&story-goal=2&full-rebuild=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&fresh-summary=1&future-cards=1&future-controls=1&causal-futures=1&continuous-guidance=2&chat-maintenance=1&canon-research=3`, import.meta.url));
+    const response = await fetch(new URL(`./settings.html?v=${RUNTIME_VERSION}&progress=1&working-plan=1&soft-targets=1&story-map=1&story-goal=2&full-rebuild=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&fresh-summary=1&future-cards=1&future-controls=1&causal-futures=1&continuous-guidance=2&chat-maintenance=1&canon-research=4`, import.meta.url));
     if (!response.ok) {
         throw new Error(`Could not load Tale Fairy settings: ${response.status} ${response.statusText}`);
     }

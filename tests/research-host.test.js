@@ -91,9 +91,11 @@ test('research asks the planner, sends the plan to the server plugin and saves t
     assert.equal(h.saves(), 1, 'one chat metadata save');
     const request = h.planner[0];
     assert.equal(request.spec.schema.name, 'tale_fairy_canon_research_v1');
-    assert.equal(request.spec.singleShot, true);
+    assert.equal(request.spec.singleShot, false, 'the non-single-shot transport retries when a provider requires reasoning');
+    assert.equal(request.spec.compactOutput, true, 'and still asks for plain JSON, with no structured-output negotiation');
+    assert.equal(request.spec.allowValidationRepair, undefined, 'an unreadable answer is not retried for a second paid request');
     assert.equal(request.spec.responseTokens, RESEARCH_RESPONSE_TOKENS);
-    assert.equal(request.spec.reasoningMode, 'off');
+    assert.equal(request.spec.reasoningMode, '', 'research inherits the planner reasoning setting');
     assert.equal(request.meta, null, 'research is never handed to the detached server planner');
     assert.equal(request.prompt.roleplay.character_name, 'Character');
     assert.equal(request.prompt.roleplay.card.description, 'A elf in Middle-earth');
@@ -306,7 +308,7 @@ test('research can use its own model, chosen the same way as the planner model',
     const shared = researchHarness({ plan: LOOKUP, server: SERVER });
     assert.equal((await shared.scope.runCanonResearch({ force: true })).research.status, 'ok');
     assert.equal(shared.planner[0].spec.selection, null, 'by default research follows the planner model');
-    assert.equal(shared.planner[0].spec.reasoningMode, 'off');
+    assert.equal(shared.planner[0].spec.reasoningMode, '', 'following the analysis model includes its reasoning setting');
 
     const direct = researchHarness({ plan: LOOKUP, server: SERVER, settings: { researchModelSeparate: true, researchModelSource: 'direct', researchModelProvider: 'custom',
         researchModelUrl: 'https://api.example.org/v1/', researchModel: 'fast-small', researchModelSecretId: 'secret-7', researchModelReasoning: 'low' } });
@@ -317,7 +319,7 @@ test('research can use its own model, chosen the same way as the planner model',
     const profile = researchHarness({ plan: LOOKUP, server: SERVER, settings: { researchModelSeparate: true, researchModelSource: 'profile', researchModelProfileId: 'profile-2', researchModelReasoning: 'maximum' } });
     await profile.scope.runCanonResearch({ force: true });
     assert.equal(JSON.stringify(profile.planner[0].spec.selection), JSON.stringify({ profileId: 'profile-2' }));
-    assert.equal(profile.planner[0].spec.reasoningMode, 'off', 'an unknown reasoning value falls back to off');
+    assert.equal(profile.planner[0].spec.reasoningMode, '', 'an unknown reasoning value inherits the planner setting');
 
     const active = researchHarness({ plan: LOOKUP, server: SERVER, settings: { researchModelSeparate: true, researchModelSource: 'active', researchModelReasoning: 'medium' } });
     await active.scope.runCanonResearch({ force: true });
@@ -333,7 +335,12 @@ test('research can use its own model, chosen the same way as the planner model',
     assert.throws(() => researchModelSelection({ researchModelSeparate: true, researchModelSource: 'profile' }), /research connection profile is not selected/);
     assert.equal(researchModelSelection({ researchModelSeparate: false, researchModelSource: 'direct' }), null);
     assert.equal(researchReasoningMode({ researchModelSeparate: true, researchModelReasoning: 'high' }), 'high');
-    assert.equal(researchReasoningMode({ researchModelSeparate: false, researchModelReasoning: 'high' }), 'off', 'without a separate model research never thinks');
+    assert.equal(researchReasoningMode({ researchModelSeparate: false, researchModelReasoning: 'high' }), '', 'without a separate model research inherits the planner setting');
+    assert.equal(researchReasoningMode({ researchModelSeparate: true }), '', 'the default inherits');
+    assert.equal(researchReasoningMode({ researchModelSeparate: true, researchModelReasoning: 'auto' }), '');
+    assert.equal(researchReasoningMode({ researchModelSeparate: true, researchModelReasoning: 'off' }), 'off', 'an explicit choice is honoured');
+    assert.equal(researchReasoningMode({ researchModelSeparate: true, researchModelReasoning: 'nonsense' }), '');
+    assert.match(source, /singleShot: false, compactOutput: true,\s*\n\s*systemPrompt: researchSystem\(\)/, 'research uses the transport that retries a refused reasoning control');
 });
 
 test('the campaign pass waits for research before reading its snapshot', () => {

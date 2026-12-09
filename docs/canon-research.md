@@ -50,7 +50,7 @@ Manual future updates reuse the saved lookups. Research is refreshed ahead of cu
 
 By default research uses the planner model. Under **Research model**, tick **Use a different model for research** to choose another one the same way the planner model is chosen: the current active SillyTavern model, a saved connection profile, or a direct API (OpenAI-compatible, Anthropic-format, or OpenRouter) with its own URL, password and fetched model list.
 
-Research is one small request that lists what to look up. **Research reasoning** defaults to **Off**; a fast model is usually enough, and a slow model is the usual reason a run takes long. Without a separate model, research never uses reasoning.
+Research is one small request that lists what to look up, and a slow model is the usual reason a run takes long. **Research reasoning** defaults to **Same as planner**: research uses the planner's reasoning setting, also when it follows the analysis model. Choose another level only for a separate research model. Some models require reasoning and reject a request that disables it; like the planner's own requests, a research request that is refused for this reason is retried once with reasoning enabled.
 
 ## How the planner treats it
 

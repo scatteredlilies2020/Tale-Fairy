@@ -19,12 +19,14 @@ export const KEYLESS_RESEARCH_ENGINES = Object.freeze(['tavily-keyless']);
 // The research-model request must end on its own even when a slow endpoint
 // never answers; the server applies its own overall deadline to the lookups.
 export const RESEARCH_PLANNER_TIMEOUT_MS = 120000;
-export const RESEARCH_REASONING_MODES = Object.freeze(['off', 'minimum', 'low', 'medium', 'high', 'max']);
+// 'auto' inherits the planner's reasoning setting, exactly as the planner's
+// own requests resolve it. The rest are explicit overrides.
+export const RESEARCH_REASONING_MODES = Object.freeze(['auto', 'off', 'minimum', 'low', 'medium', 'high', 'max']);
 export const DEFAULT_RESEARCH_SETTINGS = Object.freeze({ researchEnabled: false, researchMode: 'cached', researchStaleDays: 14, researchFocus: '',
     researchEngine: 'none', researchSearxngUrl: '', researchWikiUrl: '', researchWikipediaLang: 'en',
     // Research uses the planner model unless a separate one is chosen.
     researchModelSeparate: false, researchModelSource: 'active', researchModelProfileId: '', researchModelProvider: 'custom',
-    researchModel: '', researchModelUrl: '', researchModelSecretId: '', researchModelReasoning: 'off' });
+    researchModel: '', researchModelUrl: '', researchModelSecretId: '', researchModelReasoning: 'auto' });
 
 // The same three routes the planner model offers: the active SillyTavern
 // model, a saved connection profile, or a direct API. Returns null when
@@ -48,10 +50,11 @@ export function researchModelSelection(settings = {}) {
     return { active: true };
 }
 
+// Returns '' when the transport should use the planner's own mode. Sending an
+// explicit "off" is not safe: some models require reasoning and reject it.
 export function researchReasoningMode(settings = {}) {
     const mode = String(settings.researchModelReasoning || '');
-    // Research is a small lookup-planning request; it never thinks by default.
-    return settings.researchModelSeparate === true && RESEARCH_REASONING_MODES.includes(mode) ? mode : 'off';
+    return settings.researchModelSeparate === true && RESEARCH_REASONING_MODES.includes(mode) && mode !== 'auto' ? mode : '';
 }
 
 export const RESEARCH_SCHEMA = { name: 'tale_fairy_canon_research_v1', instructionsRole: 'user', value: object({

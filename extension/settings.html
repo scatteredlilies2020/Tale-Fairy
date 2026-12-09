@@ -118,7 +118,7 @@
         <details class="living-world-guide-status"><summary>Found sources</summary><div data-role="research-sources" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:18rem;overflow:auto">Nothing saved for this chat.</div></details>
         <details class="living-world-guide-status"><summary>Research model</summary>
           <label class="checkbox_label"><input type="checkbox" data-setting="research-model-separate"><span>Use a different model for research</span></label>
-          <small>Off: research uses the planner model. On: choose it the same way as the planner model. Research is one small request that lists what to look up, so a fast model with reasoning Off is usually enough.</small>
+          <small>Off: research uses the planner model and its reasoning setting. On: choose another model like the planner's. A provider that requires reasoning gets one retry with it enabled.</small>
           <div data-research-model-panel hidden>
             <label>Research model
               <select class="text_pole" data-setting="research-model-connection">
@@ -129,7 +129,8 @@
             </label>
             <label>Research reasoning
               <select class="text_pole" data-setting="research-model-reasoning">
-                <option value="off">Off (default)</option>
+                <option value="auto">Same as planner (default)</option>
+                <option value="off">Off</option>
                 <option value="minimum">Minimum</option>
                 <option value="low">Low</option>
                 <option value="medium">Medium</option>
