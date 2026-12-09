@@ -33,7 +33,24 @@ For each wiki lookup Tale Fairy reads the article lead plus the paragraphs that 
 
 **Research focus** tells the planner which continuity to follow, for example "books only, ignore the films". **Found sources** lists what was saved, with any notices, such as a skipped web query. **Clear research** removes the saved lookups for the current chat.
 
+## How long it takes, Stop and pause
+
+The research status names the current stage and its elapsed time: **Planning canon lookups**, **Waiting for the planner model** (or the research model), then **Reading N canon lookups**. While a run is active, **Stop research** appears beside the other research buttons.
+
+- **Stop research** ends the run at once. Nothing from it is saved, an in-progress planning pass continues without new lookups, and the stop is not logged as a failure.
+- **Stop also pauses.** After a stop, automatic research stays off for this page until **Research canon now** is pressed or the page is reloaded, so a slow lookup is not retried on the next planning pass.
+- **The model request is limited to 120 seconds.** A research model that has not answered by then is given up and reported, with the suggestion to choose a faster research model or turn its reasoning off. A timeout does not pause research.
+- **The lookups are limited to 45 seconds in total.** Whatever was found before the limit is kept; the rest is reported as not completed.
+
+A typical wiki lookup takes a few seconds. A long wait is nearly always the model request, which is why a separate, faster research model is worth using.
+
 Manual future updates reuse the saved lookups. Research is refreshed ahead of current planning, which runs more often.
+
+## Research model
+
+By default research uses the planner model. Under **Research model**, tick **Use a different model for research** to choose another one the same way the planner model is chosen: the current active SillyTavern model, a saved connection profile, or a direct API (OpenAI-compatible, Anthropic-format, or OpenRouter) with its own URL, password and fetched model list.
+
+Research is one small request that lists what to look up. **Research reasoning** defaults to **Off**; a fast model is usually enough, and a slow model is the usual reason a run takes long. Without a separate model, research never uses reasoning.
 
 ## How the planner treats it
 

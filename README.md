@@ -77,6 +77,8 @@ Tale Fairy can look up the source material of a canon roleplay before it plans. 
 - **A search engine is optional.** For questions a wiki will not answer, choose **Tavily without a key**: free, no account, rate-limited by Tavily. A Tavily, Brave, Exa or Serper key, or a SearXNG address, also works. A key is stored on the SillyTavern server and never reaches the browser.
 - **The planner decides.** One small planner request proposes up to six lookups for this roleplay's franchise, continuity and era. An original setting gets none.
 - **Saved lookups are reused.** By default the planner is asked again only when the card or World Info changes or the result goes stale. Choose to re-research before every full pass, or only with **Research canon now**.
+- **It is bounded and can be stopped.** The status shows the stage and elapsed time. **Stop research** ends a run and pauses automatic research until you run it by hand. The model request gives up after 120 seconds and the lookups after 45.
+- **It can use its own model.** Research follows the planner model unless you pick another one the same way, with reasoning Off by default.
 - **It cannot mislead planning by itself.** The saved text states that it is fallible third-party reference, possibly about another adaptation, and that user/OOC canon, the card, World Info and accepted play override it. A failed lookup never blocks planning.
 
 Restart SillyTavern after updating the server plugin, then reload the page. See [canon research](docs/canon-research.md) for sources, limits and safety rules.

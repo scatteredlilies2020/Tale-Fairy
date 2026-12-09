@@ -11,7 +11,10 @@ import path from 'node:path';
 
 export const RESEARCH_USER_AGENT = 'TaleFairyCanonResearch/1.0 (SillyTavern Tale Fairy extension; canon reference lookups)';
 export const RESEARCH_LIMITS = Object.freeze({ queries: 8, resultsPerQuery: 3, sourceChars: 1500, totalChars: 7000,
-    leadChars: 700, passages: 4, searchResults: 3, timeoutMs: 15000, maxBodyBytes: 3 * 1024 * 1024, concurrency: 3 });
+    leadChars: 700, passages: 4, searchResults: 3, timeoutMs: 15000,
+    // One lookup run never outlasts this, however many sources stall or fall
+    // back to one another. Results already gathered are kept.
+    totalTimeoutMs: 45000, maxBodyBytes: 3 * 1024 * 1024, concurrency: 3 });
 export const KEYED_ENGINES = Object.freeze(['tavily', 'brave', 'exa', 'serper']);
 // Tavily answers without an account when asked for its keyless access mode.
 // The allowance is unpublished and rate-limited; a saved key is never required.
@@ -205,12 +208,14 @@ function upstreamDetail(raw) {
 }
 
 async function getBody(fetchImpl, url, options, { headers = {}, method = 'GET', body = null, limits }) {
+    const remaining = limits.deadline === undefined ? limits.timeoutMs : limits.deadline - Date.now();
+    if (remaining <= 0) throw Object.assign(new Error('Research time budget used'), { status: 504 });
     const response = await fetchImpl(url, {
         method,
         body,
         headers: { 'User-Agent': RESEARCH_USER_AGENT, ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
         redirect: 'error',
-        signal: AbortSignal.timeout(limits.timeoutMs),
+        signal: AbortSignal.timeout(Math.max(1, Math.min(limits.timeoutMs, remaining))),
     });
     const raw = await readBody(response, limits.maxBodyBytes);
     if (!response.ok) throw Object.assign(new Error(`Request failed (HTTP ${response.status})${upstreamDetail(raw)}`), { status: 502 });
@@ -452,8 +457,10 @@ export function normalizeResearchPlan(value) {
 
 // Runs the planner's research plan. Every lookup is best effort: a failing
 // source adds a notice and never prevents the remaining sources or planning.
-export async function runResearch(input, { fetchImpl = fetch, limits = RESEARCH_LIMITS, cache = null } = {}) {
+export async function runResearch(input, { fetchImpl = fetch, limits = RESEARCH_LIMITS, cache = null, now = Date.now } = {}) {
     const request = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+    // A per-run copy carries the deadline; the shared defaults stay untouched.
+    limits = { ...limits, deadline: now() + (Number(limits.totalTimeoutMs) || RESEARCH_LIMITS.totalTimeoutMs) };
     const plan = normalizeResearchPlan(request.plan);
     const notices = [];
     const sources = [];

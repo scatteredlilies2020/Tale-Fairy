@@ -44,7 +44,8 @@ import { normalizePlanningDepth, plannerBudgets, resolvePlannerBudgets } from '.
 import { relevantActors } from './evidence-selection.js?v=0.13.9';
 import { completionText } from './completion-response.js?v=0.14.22';
 import { DEFAULT_RESEARCH_SETTINGS, formatResearch, normalizeResearch, parseResearchPlan, readResearch, RESEARCH_KEY, RESEARCH_RESPONSE_TOKENS, RESEARCH_SCHEMA,
-    KEYED_RESEARCH_ENGINES, KEYLESS_RESEARCH_ENGINES, researchAvailability, researchContext, researchIsFresh, researchSummary, researchSystem } from './research.js?v=0.20.24&canon-research=2';
+    KEYED_RESEARCH_ENGINES, KEYLESS_RESEARCH_ENGINES, RESEARCH_PLANNER_TIMEOUT_MS, RESEARCH_REASONING_MODES, researchAvailability, researchContext, researchIsFresh, researchModelSelection,
+    researchReasoningMode, researchSummary, researchSystem } from './research.js?v=0.20.24&canon-research=3';
 import { sampleDirectorSignals } from './director-sampling.js?v=0.13.9';
 import { customOutputPayload, detachedPlannerFailure, isUnsupportedStructuredOutputError, negotiateOutputModes, plannerMessages, plannerOutputModes, plannerBudgetEnvelope, plannerPrompt, PLANNER_OUTPUT_MODE, stripStructuredOutputControls } from './output-negotiation.js?v=0.14.22&concise-prompts=1&horizon-links=3&portable-frame=1&prose-reading=1';
 import { clearPlannerRecoveryRepair, clearPlannerFailed, clearPlannerPending, markPlannerFailed, markPlannerPending, plannerFailedForSnapshot, plannerWasInterrupted, waitForPlannerHandoff } from './planner-lifecycle.js?v=0.13.10';
@@ -139,6 +140,13 @@ let researchPromise = null;
 let researchAbort = null;
 let researchError = '';
 let researchEngineStatus = null;
+let researchStage = '';
+let researchStartedAt = 0;
+let researchTicker = null;
+// A manual Stop pauses automatic research for this page until the user runs it
+// again, so a slow lookup is not retried on the very next planning pass.
+let researchAutoPaused = false;
+const researchModelList = new Map();
 // Routine output targets 1200–1800 tokens; leave room for corrections and
 // JSON structure. Full reviews/rebuilds have separate, bounded allowances.
 const INCREMENTAL_RESPONSE_TOKENS = 4096;
@@ -1220,21 +1228,45 @@ async function runCanonResearch({ force = false, onProgress = null } = {}) {
     researchAbort = controller;
     const savedBefore = readResearch(context.chatMetadata);
     const referenceKey = researchReferenceKey(chatId);
+    let startedAt = 0, deadline = null;
+    // The current stage and its elapsed time stay visible, so a slow model is
+    // seen as such and can be stopped from the panel.
+    const stage = label => {
+        researchStage = label;
+        startedAt ||= Date.now();
+        researchStartedAt = startedAt;
+        const paint = () => {
+            const line = `${researchStage} · ${Math.max(0, Math.round((Date.now() - startedAt) / 1000))}s`;
+            onProgress?.(line);
+            const status = document.querySelector(`#${EXTENSION_ID}-settings [data-role="research-status"]`);
+            if (status && researchPromise) status.textContent = line;
+        };
+        paint();
+        clearInterval(researchTicker);
+        researchTicker = setInterval(paint, 1000);
+    };
     const promise = (async () => {
         try {
             if (!force && researchIsFresh(savedBefore, { referenceKey, staleDays: s.researchStaleDays, mode: s.researchMode })) return { skipped: 'fresh', research: savedBefore };
             researchError = '';
-            renderResearch();
-            const progress = message => { onProgress?.(message); const status = document.querySelector(`#${EXTENSION_ID}-settings [data-role="research-status"]`); if (status) status.textContent = message; };
-            progress('Planning canon lookups');
+            researchAutoPaused = false;
+            stage('Planning canon lookups');
             const chat = messagesFromChat(context.chat || []);
             const prompt = JSON.stringify(researchContext({ card: bootstrapContext(context, { broad: true }), characterName: context.name2,
                 playerName: context.name1, messages: chat, focus: s.researchFocus, previous: savedBefore, available: researchAvailability(s) }));
+            // null means research follows the planner model.
+            const selection = researchModelSelection(s);
+            stage(selection ? 'Waiting for the research model' : 'Waiting for the planner model');
+            // A slow endpoint must not hold planning hostage for good.
+            let timedOut = false;
+            deadline = setTimeout(() => { timedOut = true; controller.abort(new DOMException('The research model did not answer in time.', 'TimeoutError')); }, RESEARCH_PLANNER_TIMEOUT_MS);
             const plan = await requestAnalysisOnce(prompt, controller.signal, null, {
-                singleShot: true, systemPrompt: researchSystem(), schema: RESEARCH_SCHEMA, responseTokens: RESEARCH_RESPONSE_TOKENS, reasoningMode: 'off',
+                singleShot: true, systemPrompt: researchSystem(), schema: RESEARCH_SCHEMA, responseTokens: RESEARCH_RESPONSE_TOKENS,
+                reasoningMode: researchReasoningMode(s), selection,
                 parseResponse: value => parseResearchPlan(extractJson(completionText(value))),
                 label: 'canon research', cacheNamespace: 'canon-research-v1',
             });
+            clearTimeout(deadline); deadline = null;
             controller.signal.throwIfAborted();
             const base = { franchise: plan.franchise, basis: plan.basis, scope: plan.scope, wikiHint: plan.wikiHint,
                 queries: plan.queries, searchedAt: Date.now(), referenceKey, notices: [], wikis: [] };
@@ -1242,7 +1274,7 @@ async function runCanonResearch({ force = false, onProgress = null } = {}) {
                 const research = await saveResearch({ ...base, status: 'empty', sources: [], chatId });
                 return { research };
             }
-            progress(`Reading ${plan.queries.length} canon lookup${plan.queries.length === 1 ? '' : 's'}`);
+            stage(`Reading ${plan.queries.length} canon lookup${plan.queries.length === 1 ? '' : 's'}`);
             const result = await researchServerApi('/research', {
                 plan: { search: true, franchise: plan.franchise, basis: plan.basis, scope: plan.scope, wiki_hint: plan.wikiHint,
                     queries: plan.queries.map(item => ({ q: item.q, target: item.target, wants: item.wants })) },
@@ -1256,11 +1288,21 @@ async function runCanonResearch({ force = false, onProgress = null } = {}) {
             await saveResearch({ ...research, chatId });
             return { research };
         } catch (error) {
+            if (timedOutAfter(deadline, error)) {
+                researchError = `The research model did not answer within ${Math.round(RESEARCH_PLANNER_TIMEOUT_MS / 1000)}s. Choose a faster research model, turn its reasoning off, or stop research.`;
+                recordPlannerProblem('Canon research', Error(researchError));
+                return { error: researchError };
+            }
             if (controller.signal.aborted) return { skipped: 'stopped' };
             researchError = error?.message || String(error);
             recordPlannerProblem('Canon research', error);
             return { error: researchError };
         } finally {
+            clearTimeout(deadline);
+            clearInterval(researchTicker);
+            researchTicker = null;
+            researchStage = '';
+            researchStartedAt = 0;
             renderResearch();
         }
     })().finally(() => { if (researchPromise === promise) { researchPromise = null; researchAbort = null; } });
@@ -1269,12 +1311,19 @@ async function runCanonResearch({ force = false, onProgress = null } = {}) {
     return promise;
 }
 
+// The deadline aborts the same controller the user and Stop use; only the
+// deadline itself is reported as a failure.
+function timedOutAfter(deadline, error) {
+    return Boolean(deadline && error?.name === 'TimeoutError');
+}
+
 // Called ahead of a full planning pass. Research that is not due costs nothing;
 // "manual" mode only runs from the settings button.
 async function ensureCanonResearch(onProgress = null) {
     const s = getSettings();
     if (!s.researchEnabled) return { skipped: 'disabled' };
     if (s.researchMode === 'manual') return { skipped: 'mode' };
+    if (researchAutoPaused) return { skipped: 'paused' };
     const saved = readResearch(currentContext().chatMetadata);
     if (researchIsFresh(saved, { referenceKey: researchReferenceKey(), staleDays: s.researchStaleDays, mode: s.researchMode })) return { skipped: 'fresh', research: saved };
     return runCanonResearch({ onProgress });
@@ -1284,8 +1333,159 @@ function researchDueLabel() {
     const s = getSettings(), saved = readResearch(currentContext().chatMetadata);
     if (s.researchMode === 'fresh') return 'before every full planning pass';
     if (s.researchMode === 'manual') return 'only with Research canon now';
+    if (researchAutoPaused) return 'paused after Stop until Research canon now is pressed';
     if (saved && researchIsFresh(saved, { referenceKey: researchReferenceKey(), staleDays: s.researchStaleDays, mode: s.researchMode })) return 'again when stale or when the card or World Info changes';
     return 'due before the next full planning pass';
+}
+
+function researchConnectionChoice(s = getSettings()) {
+    if (s.researchModelSource === 'profile') return String(s.researchModelProfileId || '');
+    if (s.researchModelSource === 'openrouter') return DIRECT_OPENROUTER_CHOICE;
+    if (s.researchModelSource === 'direct') return DIRECT_CUSTOM_CHOICE;
+    return '';
+}
+
+function applyResearchConnectionChoice(value) {
+    const s = getSettings(), choice = String(value || '');
+    if (choice === DIRECT_CUSTOM_CHOICE || choice === DIRECT_OPENROUTER_CHOICE) {
+        s.researchModelSource = choice === DIRECT_OPENROUTER_CHOICE ? 'openrouter' : 'direct';
+        s.researchModelProvider = choice === DIRECT_OPENROUTER_CHOICE ? 'openrouter' : 'custom';
+        s.researchModelProfileId = '';
+        s.researchModelUrl = s.researchModelSource === 'openrouter' ? (String(s.researchModelUrl || '').trim() || 'https://openrouter.ai/api/v1') : String(s.researchModelUrl || '').trim();
+    } else if (choice) {
+        s.researchModelSource = 'profile';
+        s.researchModelProfileId = choice;
+    } else {
+        s.researchModelSource = 'active';
+        s.researchModelProfileId = '';
+    }
+}
+
+// The planner's profile list, offered again for research.
+function fillResearchProfileOptions(select) {
+    if (!select) return;
+    select.querySelectorAll('option[data-profile]').forEach(option => option.remove());
+    const selected = researchConnectionChoice();
+    let found = !selected || selected === DIRECT_CUSTOM_CHOICE || selected === DIRECT_OPENROUTER_CHOICE;
+    try {
+        for (const profile of ConnectionManagerRequestService.getSupportedProfiles?.() || []) {
+            const option = document.createElement('option');
+            const hasModel = Boolean(String(profile?.model || '').trim());
+            option.value = String(profile.id || '');
+            option.textContent = `${profile.name || profile.id || 'Unnamed profile'}${hasModel ? ` — ${profile.model}` : ' — model not set'}`;
+            option.disabled = !hasModel;
+            option.dataset.profile = 'true';
+            select.append(option);
+            if (option.value === selected && hasModel) found = true;
+        }
+    } catch (error) { console.warn(`[${EXTENSION_ID}] Could not list research connection profiles`, error); }
+    if (!found && selected) {
+        const unavailable = document.createElement('option');
+        unavailable.value = selected;
+        unavailable.textContent = 'Saved connection profile — unavailable or model not set';
+        unavailable.disabled = true;
+        unavailable.dataset.profile = 'true';
+        select.append(unavailable);
+    }
+    select.value = selected;
+}
+
+function researchModelListKey(s = getSettings()) {
+    return JSON.stringify([s.researchModelSource, String(s.researchModelUrl || '').trim().replace(/\/+$/u, ''), String(s.researchModelSecretId || '')]);
+}
+
+function renderResearchModelOptions(root = document.querySelector(`#${EXTENSION_ID}-settings`)) {
+    const select = root?.querySelector('[data-setting="research-model-list"]');
+    if (!select) return;
+    const s = getSettings();
+    const models = researchModelList.get(researchModelListKey(s)) || [];
+    const selected = String(s.researchModel || '').trim();
+    select.replaceChildren();
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = models.length ? 'Choose a fetched model…' : 'Fetch models to populate this list';
+    select.append(placeholder);
+    for (const model of models) {
+        const option = document.createElement('option');
+        option.value = model.id;
+        option.textContent = model.name && model.name !== model.id ? `${model.name} — ${model.id}` : model.id;
+        select.append(option);
+    }
+    if (selected && !models.some(model => model.id === selected)) {
+        const saved = document.createElement('option');
+        saved.value = selected;
+        saved.textContent = `${selected} (saved/manual)`;
+        select.append(saved);
+    }
+    select.value = selected;
+    if (select.value !== selected) select.value = '';
+    select.disabled = models.length === 0;
+}
+
+function refreshResearchModelControls(root = document.querySelector(`#${EXTENSION_ID}-settings`)) {
+    const s = getSettings();
+    const field = (control, value) => { const element = root.querySelector(`[data-setting="${control}"]`); if (element && document.activeElement !== element) element.value = value; };
+    const on = s.researchModelSeparate === true;
+    const direct = on && (s.researchModelSource === 'direct' || s.researchModelSource === 'openrouter');
+    fillResearchProfileOptions(root.querySelector('[data-setting="research-model-connection"]'));
+    field('research-model-connection', researchConnectionChoice(s));
+    field('research-model-reasoning', s.researchModelReasoning || 'off');
+    field('research-model-url', s.researchModelUrl || (s.researchModelSource === 'openrouter' ? 'https://openrouter.ai/api/v1' : ''));
+    field('research-model', s.researchModel);
+    const panel = root.querySelector('[data-research-model-panel]');
+    if (panel) panel.hidden = !on;
+    const directPanel = root.querySelector('[data-research-model-direct]');
+    if (directPanel) directPanel.hidden = !direct;
+    const reasoning = root.querySelector('[data-setting="research-model-reasoning"]');
+    if (reasoning) reasoning.disabled = !on;
+    const saved = Boolean(s.researchModelSecretId) && Object.values(secret_state || {}).some(list => Array.isArray(list) && list.some(item => item?.id === s.researchModelSecretId));
+    const keyStatus = root.querySelector('[data-role="research-model-key-status"]');
+    if (keyStatus) keyStatus.textContent = saved ? 'A password/key is saved in SillyTavern.' : 'No password/key saved; keyless endpoints are supported.';
+    renderResearchModelOptions(root);
+}
+
+function mountResearchModelControls(root) {
+    const s = getSettings();
+    const save = () => { saveSettingsDebounced(); refreshResearchControls(root); };
+    root.querySelector('[data-setting="research-model-separate"]')?.addEventListener('change', e => { s.researchModelSeparate = e.target.checked; save(); });
+    root.querySelector('[data-setting="research-model-connection"]')?.addEventListener('change', e => { applyResearchConnectionChoice(e.target.value); save(); });
+    root.querySelector('[data-setting="research-model-reasoning"]')?.addEventListener('change', e => {
+        s.researchModelReasoning = RESEARCH_REASONING_MODES.includes(e.target.value) ? e.target.value : 'off'; save();
+    });
+    root.querySelector('[data-setting="research-model-url"]')?.addEventListener('change', e => { s.researchModelUrl = e.target.value.trim(); save(); });
+    root.querySelector('[data-setting="research-model"]')?.addEventListener('change', e => { s.researchModel = e.target.value.trim(); save(); });
+    root.querySelector('[data-setting="research-model-list"]')?.addEventListener('change', e => { s.researchModel = e.target.value.trim(); save(); });
+    root.querySelector('[data-action="research-model-save-key"]')?.addEventListener('click', async () => {
+        const input = root.querySelector('[data-setting="research-model-key"]');
+        const value = input.value.trim();
+        if (!value) return;
+        const status = root.querySelector('[data-role="research-model-key-status"]');
+        if (status) status.textContent = 'Saving key';
+        try {
+            s.researchModelSecretId = await writeSecret(s.researchModelProvider === 'openrouter' ? SECRET_KEYS.OPENROUTER : SECRET_KEYS.CUSTOM, value, 'Tale Fairy research key');
+            input.value = '';
+        } catch (error) { if (status) status.textContent = `Key not saved · ${error.message}`; return; }
+        save();
+    });
+    root.querySelector('[data-action="research-model-fetch-models"]')?.addEventListener('click', async () => {
+        const status = root.querySelector('[data-role="research-model-list-status"]');
+        const openRouter = s.researchModelSource === 'openrouter';
+        const url = String(s.researchModelUrl || (openRouter ? 'https://openrouter.ai/api/v1' : '')).trim();
+        const key = researchModelListKey(s);
+        if (!url) { if (status) status.textContent = 'Enter an API URL before fetching models.'; return; }
+        if (status) status.textContent = 'Fetching models…';
+        try {
+            const models = await discoverDirectModels({ source: s.researchModelSource, url, secretId: s.researchModelSecretId,
+                headers: currentContext().getRequestHeaders?.() || getRequestHeaders?.() || { 'Content-Type': 'application/json' } });
+            researchModelList.set(key, models);
+            if (status) status.textContent = `${models.length} models loaded.`;
+        } catch (error) {
+            console.warn(`[${EXTENSION_ID}] Could not fetch research models`, error);
+            if (status) status.textContent = `Could not fetch models: ${error?.message || error}`;
+            return;
+        }
+        renderResearchModelOptions(root);
+    });
 }
 
 function renderResearch(root = document.querySelector(`#${EXTENSION_ID}-settings`)) {
@@ -1294,7 +1494,7 @@ function renderResearch(root = document.querySelector(`#${EXTENSION_ID}-settings
     const running = Boolean(researchPromise);
     const status = root.querySelector('[data-role="research-status"]');
     if (status) status.textContent = !s.researchEnabled ? 'Off'
-        : running ? 'Researching'
+        : running ? `${researchStage || 'Researching'} · ${Math.max(0, Math.round((Date.now() - researchStartedAt) / 1000))}s`
             : researchError ? `Failed · ${researchError}`
                 : saved ? `${researchSummary(saved)} · re-research ${researchDueLabel()}.`
                     : `No research saved for this chat · ${researchDueLabel()}.`;
@@ -1309,6 +1509,8 @@ function renderResearch(root = document.querySelector(`#${EXTENSION_ID}-settings
         const button = root.querySelector(`[data-action="${action}"]`);
         if (button) button.disabled = running || !s.researchEnabled || !chat;
     }
+    const stop = root.querySelector('[data-action="research-stop"]');
+    if (stop) stop.hidden = !running;
 }
 
 function refreshResearchControls(root = document.querySelector(`#${EXTENSION_ID}-settings`)) {
@@ -1317,6 +1519,8 @@ function refreshResearchControls(root = document.querySelector(`#${EXTENSION_ID}
     const field = (control, value) => { const element = root.querySelector(`[data-setting="${control}"]`); if (element && document.activeElement !== element) element.value = value; };
     const check = (control, value) => { const element = root.querySelector(`[data-setting="${control}"]`); if (element) element.checked = value; };
     check('research-enabled', s.researchEnabled === true);
+    check('research-model-separate', s.researchModelSeparate === true);
+    refreshResearchModelControls(root);
     field('research-mode', s.researchMode);
     field('research-stale', s.researchStaleDays);
     field('research-focus', s.researchFocus);
@@ -1356,6 +1560,11 @@ function mountResearchControls(root) {
     root.querySelector('[data-setting="research-wiki"]')?.addEventListener('change', e => { s.researchWikiUrl = e.target.value.trim(); save(); });
     root.querySelector('[data-setting="research-wikipedia-lang"]')?.addEventListener('change', e => { s.researchWikipediaLang = e.target.value.trim().toLowerCase(); save(); });
     root.querySelector('[data-action="research-now"]')?.addEventListener('click', () => void runCanonResearch({ force: true }));
+    // Stop ends the running lookup and pauses automatic research for this page.
+    root.querySelector('[data-action="research-stop"]')?.addEventListener('click', () => {
+        researchAutoPaused = true;
+        researchAbort?.abort(new DOMException('Canon research stopped by the user.', 'AbortError'));
+    });
     root.querySelector('[data-action="research-clear"]')?.addEventListener('click', async () => {
         const context = currentContext();
         if (!context.chatMetadata?.[RESEARCH_KEY]) return;
@@ -1397,6 +1606,7 @@ function mountResearchControls(root) {
         }
         refreshResearchControls(root);
     });
+    mountResearchModelControls(root);
     void engineStatus();
 }
 
@@ -3287,7 +3497,8 @@ async function requestAnalysisOnce(prompt, externalSignal, detachedMeta = null, 
         const detachedMarker = detachedPlannerEnabled && detachedMeta && (!detachedMeta.campaign || detachedCampaignEnabled)
             && (detachedMeta.campaign?.kind !== 'future' || detachedFutureEnabled)
             ? { _taleFairyPlanner: detachedMeta } : {};
-        const model = analysisModelOptions();
+        // Research can follow the planner or name its own selection.
+        const model = requestSpec.selection || analysisModelOptions();
         const selectedProfile = model.profileId ? ConnectionManagerRequestService.getProfile(model.profileId) : null;
         const selectedPreset = selectedProfile?.preset ? openai_settings?.[openai_setting_names?.[selectedProfile.preset]] : null;
         const hostContext = currentContext();
@@ -4320,7 +4531,7 @@ async function mountUI() {
     uiMountPromise = (async () => {
     // Load the template relative to this module so the extension works from
     // third-party/Tale-Fairy as well as any legacy installation directory.
-    const response = await fetch(new URL(`./settings.html?v=${RUNTIME_VERSION}&progress=1&working-plan=1&soft-targets=1&story-map=1&story-goal=2&full-rebuild=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&fresh-summary=1&future-cards=1&future-controls=1&causal-futures=1&continuous-guidance=2&chat-maintenance=1&canon-research=2`, import.meta.url));
+    const response = await fetch(new URL(`./settings.html?v=${RUNTIME_VERSION}&progress=1&working-plan=1&soft-targets=1&story-map=1&story-goal=2&full-rebuild=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&fresh-summary=1&future-cards=1&future-controls=1&causal-futures=1&continuous-guidance=2&chat-maintenance=1&canon-research=3`, import.meta.url));
     if (!response.ok) {
         throw new Error(`Could not load Tale Fairy settings: ${response.status} ${response.statusText}`);
     }

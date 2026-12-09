@@ -7,8 +7,9 @@ import { generationHarness } from './helpers/generation-harness.js';
 import { extractJson } from '../extension/analysis.js';
 import { completionText } from '../extension/completion-response.js';
 import { readEvidenceProviders, evidenceRevisionKey } from '../extension/evidence-providers.js';
-import { DEFAULT_RESEARCH_SETTINGS, formatResearch, normalizeResearch, parseResearchPlan, readResearch, RESEARCH_KEY, RESEARCH_RESPONSE_TOKENS,
-    RESEARCH_SCHEMA, researchAvailability, researchContext, researchIsFresh, researchSummary, researchSystem } from '../extension/research.js';
+import { DEFAULT_RESEARCH_SETTINGS, formatResearch, normalizeResearch, parseResearchPlan, readResearch, RESEARCH_KEY, RESEARCH_PLANNER_TIMEOUT_MS,
+    RESEARCH_RESPONSE_TOKENS, RESEARCH_SCHEMA, researchAvailability, researchContext, researchIsFresh, researchModelSelection, researchReasoningMode,
+    researchSummary, researchSystem } from '../extension/research.js';
 
 const source = readFileSync(new URL('../extension/index.js', import.meta.url), 'utf8');
 
@@ -43,14 +44,17 @@ function researchHarness({ settings = {}, research = null, plan = null, server =
     const status = { textContent: '' };
     const scope = vm.createContext({
         console, DOMException, AbortController, setTimeout, clearTimeout,
+        // The elapsed display ticks on an interval; tests only check that it starts and stops.
+        setInterval: () => 1, clearInterval() {},
         EXTENSION_ID: 'test', PLANNER_SERVER_BASE: '/api/plugins/tale-fairy',
         getSettings: () => merged, currentContext: context,
         loadState: () => ({}), messagesFromChat: value => value, bootstrapContext: () => ({ description: 'A elf in Middle-earth' }),
         generationInputs: () => ({ card: { name: 'Character' }, scenario: 'Eregion', worlds: [['lore', 'abc']] }),
         plotInputKey: referenceKey,
-        DEFAULT_RESEARCH_SETTINGS, formatResearch, normalizeResearch, parseResearchPlan, readResearch, RESEARCH_KEY, RESEARCH_RESPONSE_TOKENS,
-        RESEARCH_SCHEMA, researchAvailability, researchContext, researchIsFresh, researchSummary, researchSystem,
-        extractJson, completionText,
+        DEFAULT_RESEARCH_SETTINGS, formatResearch, normalizeResearch, parseResearchPlan, readResearch, RESEARCH_KEY, RESEARCH_PLANNER_TIMEOUT_MS,
+        RESEARCH_RESPONSE_TOKENS, RESEARCH_SCHEMA, researchAvailability, researchContext, researchIsFresh, researchModelSelection, researchReasoningMode,
+        researchSummary, researchSystem, extractJson, completionText,
+        researchStage: '', researchStartedAt: 0, researchTicker: null, researchAutoPaused: false,
         requestAnalysisOnce: async (prompt, signal, meta, spec) => {
             planner.push({ prompt: JSON.parse(prompt), meta, spec });
             if (plan instanceof Error) throw plan;
@@ -67,7 +71,7 @@ function researchHarness({ settings = {}, research = null, plan = null, server =
         document: { querySelector: () => status },
         researchPromise: null, researchAbort: null, researchError: '',
     });
-    extract(scope, ['researchReferenceKey', 'saveResearch', 'researchServerApi', 'runCanonResearch', 'ensureCanonResearch']);
+    extract(scope, ['researchReferenceKey', 'saveResearch', 'researchServerApi', 'runCanonResearch', 'ensureCanonResearch', 'timedOutAfter']);
     return { scope, planner, requests, problems, settings: merged,
         research: () => readResearch(metadata), raw: () => metadata[RESEARCH_KEY],
         changeChat: () => { currentChat = 'other-chat'; }, saves: () => saves };
@@ -238,6 +242,98 @@ test('the planning snapshot carries saved research beside the card, and nothing 
     assert.equal(Object.hasOwn(empty.reference, 'canonResearch'), false, 'an empty record adds nothing to the planner input');
     const none = install(generationHarness([]));
     assert.equal(Object.hasOwn(none.reference, 'canonResearch'), false);
+});
+
+test('Stop ends the running lookup, saves nothing and pauses automatic research until it is run by hand', async () => {
+    const h = researchHarness({ plan: LOOKUP, server: SERVER });
+    let mark;
+    h.scope.requestAnalysisOnce = (_prompt, signal) => new Promise((_resolve, reject) => {
+        h.planner.push({});
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        mark = () => h.scope.researchAbort.abort(new DOMException('Canon research stopped by the user.', 'AbortError'));
+    });
+    const running = h.scope.runCanonResearch({ force: true });
+    h.scope.researchAutoPaused = true; // the Stop button pauses before it aborts
+    mark();
+    assert.equal(JSON.stringify(await running), JSON.stringify({ skipped: 'stopped' }));
+    assert.equal(h.saves(), 0);
+    assert.equal(h.requests.length, 0, 'no server lookup is started after a stop');
+    assert.equal(h.problems.length, 0, 'a stop is not a failure');
+    assert.equal(JSON.stringify(await h.scope.ensureCanonResearch()), JSON.stringify({ skipped: 'paused' }), 'the next planning pass does not retry by itself');
+    assert.equal(h.planner.length, 1);
+    const resumed = researchHarness({ plan: LOOKUP, server: SERVER });
+    resumed.scope.researchAutoPaused = true;
+    assert.equal((await resumed.scope.runCanonResearch({ force: true })).research.status, 'ok', 'Research canon now lifts the pause');
+    assert.equal(resumed.scope.researchAutoPaused, false);
+});
+
+test('a research model that never answers is given up after the time limit and reported', async () => {
+    const h = researchHarness({ plan: LOOKUP, server: SERVER });
+    h.scope.RESEARCH_PLANNER_TIMEOUT_MS = 10;
+    h.scope.requestAnalysisOnce = (_prompt, signal) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+    const result = await h.scope.runCanonResearch({ force: true });
+    assert.match(result.error, /did not answer within 0s/);
+    assert.equal(h.requests.length, 0);
+    assert.equal(h.saves(), 0);
+    assert.equal(h.problems.length, 1);
+    assert.equal(h.scope.researchTicker, null, 'the elapsed display stops with the run');
+    assert.equal(h.scope.researchStage, '');
+    assert.equal(RESEARCH_PLANNER_TIMEOUT_MS, 120000);
+    assert.equal(h.scope.researchAutoPaused, false, 'a timeout does not pause research');
+});
+
+test('the stage and elapsed time are tracked while research runs and cleared when it ends', async () => {
+    const h = researchHarness({ plan: LOOKUP, server: SERVER });
+    let release;
+    // Like the real transport, the stand-in parses the model's answer before returning it.
+    h.scope.requestAnalysisOnce = (_prompt, _signal, _meta, spec) => new Promise(resolve => { release = () => resolve(spec.parseResponse({ choices: [{ message: { content: JSON.stringify(LOOKUP) } }] })); });
+    const pending = h.scope.runCanonResearch({ force: true });
+    try {
+        assert.equal(h.scope.researchStage, 'Waiting for the planner model', 'the status names what research is waiting on');
+        assert.equal(h.scope.researchStartedAt > 0, true, 'the elapsed time has a start');
+        assert.notEqual(h.scope.researchTicker, null, 'the display keeps updating');
+    } finally { release(); }
+    assert.equal((await pending).research.status, 'ok');
+    assert.equal(h.scope.researchTicker, null, 'the display stops with the run');
+    assert.equal(h.scope.researchStage, '');
+    assert.equal(h.scope.researchStartedAt, 0);
+    assert.match(source, /Waiting for the research model/, 'a separate research model is named in the status');
+    assert.match(source, /Reading \$\{plan\.queries\.length\} canon lookup/, 'the lookup stage is named in the status');
+    assert.match(source, /Math\.max\(0, Math\.round\(\(Date\.now\(\) - researchStartedAt\) \/ 1000\)\)\}s/, 'the status shows elapsed seconds');
+});
+
+test('research can use its own model, chosen the same way as the planner model', async () => {
+    const shared = researchHarness({ plan: LOOKUP, server: SERVER });
+    assert.equal((await shared.scope.runCanonResearch({ force: true })).research.status, 'ok');
+    assert.equal(shared.planner[0].spec.selection, null, 'by default research follows the planner model');
+    assert.equal(shared.planner[0].spec.reasoningMode, 'off');
+
+    const direct = researchHarness({ plan: LOOKUP, server: SERVER, settings: { researchModelSeparate: true, researchModelSource: 'direct', researchModelProvider: 'custom',
+        researchModelUrl: 'https://api.example.org/v1/', researchModel: 'fast-small', researchModelSecretId: 'secret-7', researchModelReasoning: 'low' } });
+    assert.equal((await direct.scope.runCanonResearch({ force: true })).research.status, 'ok');
+    assert.equal(JSON.stringify(direct.planner[0].spec.selection), JSON.stringify({ direct: true, provider: 'custom', model: 'fast-small', url: 'https://api.example.org/v1/', secretId: 'secret-7' }));
+    assert.equal(direct.planner[0].spec.reasoningMode, 'low');
+
+    const profile = researchHarness({ plan: LOOKUP, server: SERVER, settings: { researchModelSeparate: true, researchModelSource: 'profile', researchModelProfileId: 'profile-2', researchModelReasoning: 'maximum' } });
+    await profile.scope.runCanonResearch({ force: true });
+    assert.equal(JSON.stringify(profile.planner[0].spec.selection), JSON.stringify({ profileId: 'profile-2' }));
+    assert.equal(profile.planner[0].spec.reasoningMode, 'off', 'an unknown reasoning value falls back to off');
+
+    const active = researchHarness({ plan: LOOKUP, server: SERVER, settings: { researchModelSeparate: true, researchModelSource: 'active', researchModelReasoning: 'medium' } });
+    await active.scope.runCanonResearch({ force: true });
+    assert.equal(JSON.stringify(active.planner[0].spec.selection), JSON.stringify({ active: true }));
+    assert.equal(active.planner[0].spec.reasoningMode, 'medium');
+
+    const unconfigured = researchHarness({ plan: LOOKUP, server: SERVER, settings: { researchModelSeparate: true, researchModelSource: 'direct' } });
+    const failed = await unconfigured.scope.runCanonResearch({ force: true });
+    assert.match(failed.error, /research API URL is not configured/);
+    assert.equal(unconfigured.planner.length, 0, 'nothing is sent with an incomplete model choice');
+    assert.equal(unconfigured.requests.length, 0);
+    assert.throws(() => researchModelSelection({ researchModelSeparate: true, researchModelSource: 'direct', researchModelUrl: 'https://api.example.org/v1' }), /research model is not configured/);
+    assert.throws(() => researchModelSelection({ researchModelSeparate: true, researchModelSource: 'profile' }), /research connection profile is not selected/);
+    assert.equal(researchModelSelection({ researchModelSeparate: false, researchModelSource: 'direct' }), null);
+    assert.equal(researchReasoningMode({ researchModelSeparate: true, researchModelReasoning: 'high' }), 'high');
+    assert.equal(researchReasoningMode({ researchModelSeparate: false, researchModelReasoning: 'high' }), 'off', 'without a separate model research never thinks');
 });
 
 test('the campaign pass waits for research before reading its snapshot', () => {

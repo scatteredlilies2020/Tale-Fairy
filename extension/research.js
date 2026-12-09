@@ -16,8 +16,43 @@ export const RESEARCH_ENGINES = Object.freeze(['none', 'tavily', 'tavily-keyless
 export const KEYED_RESEARCH_ENGINES = Object.freeze(['tavily', 'brave', 'exa', 'serper']);
 // Answers without an account; its allowance is rate-limited and unpublished.
 export const KEYLESS_RESEARCH_ENGINES = Object.freeze(['tavily-keyless']);
+// The research-model request must end on its own even when a slow endpoint
+// never answers; the server applies its own overall deadline to the lookups.
+export const RESEARCH_PLANNER_TIMEOUT_MS = 120000;
+export const RESEARCH_REASONING_MODES = Object.freeze(['off', 'minimum', 'low', 'medium', 'high', 'max']);
 export const DEFAULT_RESEARCH_SETTINGS = Object.freeze({ researchEnabled: false, researchMode: 'cached', researchStaleDays: 14, researchFocus: '',
-    researchEngine: 'none', researchSearxngUrl: '', researchWikiUrl: '', researchWikipediaLang: 'en' });
+    researchEngine: 'none', researchSearxngUrl: '', researchWikiUrl: '', researchWikipediaLang: 'en',
+    // Research uses the planner model unless a separate one is chosen.
+    researchModelSeparate: false, researchModelSource: 'active', researchModelProfileId: '', researchModelProvider: 'custom',
+    researchModel: '', researchModelUrl: '', researchModelSecretId: '', researchModelReasoning: 'off' });
+
+// The same three routes the planner model offers: the active SillyTavern
+// model, a saved connection profile, or a direct API. Returns null when
+// research should simply follow the planner.
+export function researchModelSelection(settings = {}) {
+    if (settings.researchModelSeparate !== true) return null;
+    const source = ['active', 'profile', 'direct', 'openrouter'].includes(settings.researchModelSource) ? settings.researchModelSource : 'active';
+    if (source === 'profile') {
+        const profileId = String(settings.researchModelProfileId || '').trim();
+        if (!profileId) throw Error('Tale Fairy research connection profile is not selected.');
+        return { profileId };
+    }
+    if (source === 'direct' || source === 'openrouter') {
+        const provider = source === 'openrouter' ? 'openrouter' : 'custom';
+        const url = String(settings.researchModelUrl || (provider === 'openrouter' ? 'https://openrouter.ai/api/v1' : '')).trim();
+        const model = String(settings.researchModel || '').trim();
+        if (!url) throw Error('Tale Fairy research API URL is not configured.');
+        if (!model) throw Error('Tale Fairy research model is not configured.');
+        return { direct: true, provider, model, url, secretId: String(settings.researchModelSecretId || '') };
+    }
+    return { active: true };
+}
+
+export function researchReasoningMode(settings = {}) {
+    const mode = String(settings.researchModelReasoning || '');
+    // Research is a small lookup-planning request; it never thinks by default.
+    return settings.researchModelSeparate === true && RESEARCH_REASONING_MODES.includes(mode) ? mode : 'off';
+}
 
 export const RESEARCH_SCHEMA = { name: 'tale_fairy_canon_research_v1', instructionsRole: 'user', value: object({
     search: { type: 'boolean' },

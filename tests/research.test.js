@@ -146,4 +146,7 @@ test('research is opt-in and conservative by default', () => {
     assert.equal(DEFAULT_RESEARCH_SETTINGS.researchSearxngUrl, '');
     assert.equal(DEFAULT_RESEARCH_SETTINGS.researchWikiUrl, '');
     assert.equal(DEFAULT_RESEARCH_SETTINGS.researchWikipediaLang, 'en');
+    assert.equal(DEFAULT_RESEARCH_SETTINGS.researchModelSeparate, false, 'research follows the planner model until told otherwise');
+    assert.equal(DEFAULT_RESEARCH_SETTINGS.researchModelSource, 'active');
+    assert.equal(DEFAULT_RESEARCH_SETTINGS.researchModelReasoning, 'off');
 });

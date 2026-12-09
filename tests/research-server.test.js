@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { allowedWikiApi, articlePassages, createResearchKeyStore, ENGINE_PROVIDERS, isPrivateAddress, KEYLESS_ENGINES, normalizeResearchPlan, pageUrl,
+import { allowedWikiApi, articlePassages, createResearchKeyStore, ENGINE_PROVIDERS, isPrivateAddress, KEYLESS_ENGINES, RESEARCH_LIMITS, normalizeResearchPlan, pageUrl,
     removeElements, resolveFandomApi, runResearch, validWikipediaLanguage } from '../plugin/research.js';
 import { init } from '../plugin/index.js';
 
@@ -224,6 +224,29 @@ test('results are deduplicated, bounded, and a broken source does not hide the o
     assert.ok(result.sources[0].text.length <= 1500);
     assert.ok(result.notices.some(notice => /Wikipedia lookup failed/.test(notice)), result.notices.join('\n'));
     assert.ok(result.sources.reduce((sum, item) => sum + item.text.length, 0) <= 2400);
+});
+
+test('one lookup run ends at its overall deadline and keeps what was already found', async () => {
+    const slow = async (input, init) => { await new Promise(resolve => setTimeout(resolve, 60)); return search(['Late']); };
+    const network = fakeNetwork([
+        ['lotr.fandom.com', url => url.searchParams.get('meta') ? json({ query: { general: { sitename: 'One Wiki' } } }) : json({}, 404)],
+        ['en.wikipedia.org', url => url.searchParams.get('srsearch') === 'Galadriel' ? search(['Galadriel']) : slow()],
+        ['en.wikipedia.org/w/api.php', () => {}],
+    ]);
+    // The fast wiki answers for the first lookup; every later request waits past the budget.
+    let calls = 0;
+    const fetchImpl = async (input, init) => {
+        const url = new URL(String(input));
+        if (url.searchParams.get('action') === 'parse') { calls++; return calls > 1 ? new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true })) : page('Galadriel', article([PROSE])); }
+        return url.searchParams.get('list') === 'search' && url.searchParams.get('page') !== 'x' ? search(['Galadriel']) : search(['Other']);
+    };
+    const limits = { ...RESEARCH_LIMITS, totalTimeoutMs: 40, concurrency: 1 };
+    const result = await runResearch({ plan: { franchise: 'Lotr', wiki_hint: 'lotr', queries: [{ q: 'Galadriel', target: 'wiki' }, { q: 'Other', target: 'wiki' }, { q: 'Third', target: 'wiki' }] }, engine: { provider: 'none' } }, { fetchImpl, limits, cache: new Map() });
+    assert.equal(result.sources.length, 1, 'the lookup that finished in time is kept');
+    assert.equal(result.sources[0].title, 'Galadriel');
+    assert.ok(calls <= 2, `later lookups are not started once the budget is used (${calls})`);
+    assert.equal(RESEARCH_LIMITS.totalTimeoutMs, 45000);
+    void network; void slow;
 });
 
 test('the engine key is stored for the signed-in user only and never leaves the server', () => {
