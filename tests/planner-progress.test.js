@@ -109,7 +109,7 @@ test('the panel states derived planner sizes and the effective review interval w
     } };
     const scope = vm.createContext({ getSettings: () => settings, campaignMode: () => true, futureInterval, futureCapacity, resolvePlannerBudgets,
         currentContext: () => ({}), loadState: () => ({ pacing: { mode: 'auto' } }),
-        analysisConnectionChoice: () => 'direct', secret_state: {}, renderDirectModelOptions() {} });
+        analysisConnectionChoice: () => 'direct', secret_state: {}, renderDirectModelOptions() {}, refreshResearchControls() {} });
     install(scope, ['plannerBudgetSummary', 'refreshControls']);
     scope.refreshControls(root);
     assert.equal(root.querySelector('[data-setting="planning-depth"]').value, 'thorough');

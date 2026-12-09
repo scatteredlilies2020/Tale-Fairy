@@ -43,6 +43,8 @@ import { fitPromptToBudget, plannerEvidenceAudit } from './prompt-budget.js?v=0.
 import { normalizePlanningDepth, plannerBudgets, resolvePlannerBudgets } from './planner-budgets.js?v=0.20.24&concise-prompts=1&portable-frame=1&planner-depth=1';
 import { relevantActors } from './evidence-selection.js?v=0.13.9';
 import { completionText } from './completion-response.js?v=0.14.22';
+import { DEFAULT_RESEARCH_SETTINGS, formatResearch, normalizeResearch, parseResearchPlan, readResearch, RESEARCH_KEY, RESEARCH_RESPONSE_TOKENS, RESEARCH_SCHEMA,
+    KEYED_RESEARCH_ENGINES, researchAvailability, researchContext, researchIsFresh, researchSummary, researchSystem } from './research.js?v=0.20.24&canon-research=1';
 import { sampleDirectorSignals } from './director-sampling.js?v=0.13.9';
 import { customOutputPayload, detachedPlannerFailure, isUnsupportedStructuredOutputError, negotiateOutputModes, plannerMessages, plannerOutputModes, plannerBudgetEnvelope, plannerPrompt, PLANNER_OUTPUT_MODE, stripStructuredOutputControls } from './output-negotiation.js?v=0.14.22&concise-prompts=1&horizon-links=3&portable-frame=1&prose-reading=1';
 import { clearPlannerRecoveryRepair, clearPlannerFailed, clearPlannerPending, markPlannerFailed, markPlannerPending, plannerFailedForSnapshot, plannerWasInterrupted, waitForPlannerHandoff } from './planner-lifecycle.js?v=0.13.10';
@@ -79,7 +81,7 @@ const PROMPT_KEY = `${EXTENSION_ID}_context`;
 const DIRECT_CUSTOM_CHOICE = '__direct_custom__';
 const DIRECT_OPENROUTER_CHOICE = '__direct_openrouter__';
 const INJECTION_POSITIONS = new Set(['before-main', 'after-main', 'before-character-definitions', 'after-character-definitions', 'before-example-messages', 'after-example-messages', 'before-an', 'after-an', 'before-chat-history', 'after-chat-history', 'before-jailbreak', 'after-jailbreak', 'at-depth']);
-const DEFAULT_SETTINGS = { enabled: true, automaticPlanning: true, earlyReviews: false, planningDepth: 'balanced', plannerContextTokens: 0, plannerInputTokens: 0, memoryContextTokens: 0, plannerResponseTokens: 0, writerContextTokens: 2400, futureEnabled: true, futureInterval: 40, futureCanon: true, futureBackground: false, futureCapacity: 6, mode: 'balanced', analysisProfileId: '', analysisSource: 'active', analysisProvider: 'custom', analysisModel: '', analysisUrl: '', analysisSecretId: '', analysisReasoningMode: 'low', analysisTemperature: 1, directSettingsMigrated: false, directCustomModel: '', directCustomUrl: '', directCustomSecretId: '', directOpenRouterModel: '', directOpenRouterUrl: '', directOpenRouterSecretId: '', injectionPosition: 'at-depth', injectionDepth: 1, injectionRole: DEFAULT_INJECTION_ROLE, includeWorldInfo: false, showDirectorNotes: false, continuityIntegration: true, fullReviewInterval: DEFAULT_REFRESH_INTERVAL, contextSettingsVersion: 17 };
+const DEFAULT_SETTINGS = { enabled: true, automaticPlanning: true, earlyReviews: false, planningDepth: 'balanced', plannerContextTokens: 0, plannerInputTokens: 0, memoryContextTokens: 0, plannerResponseTokens: 0, writerContextTokens: 2400, futureEnabled: true, futureInterval: 40, futureCanon: true, futureBackground: false, futureCapacity: 6, mode: 'balanced', analysisProfileId: '', analysisSource: 'active', analysisProvider: 'custom', analysisModel: '', analysisUrl: '', analysisSecretId: '', analysisReasoningMode: 'low', analysisTemperature: 1, directSettingsMigrated: false, directCustomModel: '', directCustomUrl: '', directCustomSecretId: '', directOpenRouterModel: '', directOpenRouterUrl: '', directOpenRouterSecretId: '', injectionPosition: 'at-depth', injectionDepth: 1, injectionRole: DEFAULT_INJECTION_ROLE, includeWorldInfo: false, showDirectorNotes: false, continuityIntegration: true, fullReviewInterval: DEFAULT_REFRESH_INTERVAL, contextSettingsVersion: 17, ...DEFAULT_RESEARCH_SETTINGS };
 // Replaced by the derived planner sizes in planner-budgets.js, with each
 // former default. Older migrations still read these values.
 const RETIRED_SIZE_SETTINGS = Object.freeze({ maxPromptTokens: 10000, setupOutputTokens: 1400, reviewOutputTokens: 900, futureCardTokens: 150, recentContextTokens: 6000, messageTokenLimit: 700, summaryContextTokens: 1000, continuityContextTokens: 3500, routineInputTokens: 6000, reviewInputTokens: 14000 });
@@ -131,6 +133,12 @@ let detachedPlannerRecovering = false;
 let detachedCampaignRecovery = null;
 let replyRepairTimer = null;
 let replyRepairInFlight = false;
+// Canon research runs at most once per page. It precedes a full planning pass
+// and is shared by that pass and the next ones until it is due again.
+let researchPromise = null;
+let researchAbort = null;
+let researchError = '';
+let researchEngineStatus = null;
 // Routine output targets 1200–1800 tokens; leave room for corrections and
 // JSON structure. Full reviews/rebuilds have separate, bounded allowances.
 const INCREMENTAL_RESPONSE_TOKENS = 4096;
@@ -1036,6 +1044,10 @@ function readCampaignSnapshot() {
     const continuity = evidence.find(e => e.provider === 'continuity-memory') || { status: replacement ? 'replacement' : 'off' };
     const inputs = generationInputs(context, state);
     const reference = { ...bootstrapContext(context, { broad: true }), authorInstructions: campaignAuthorInstructions(state) };
+    // Saved canon research is planner-only reference material beside the card.
+    // Current and future planning read it; it never enters the writer packet.
+    const canonResearch = formatResearch(readResearch(context.chatMetadata));
+    if (canonResearch) reference.canonResearch = canonResearch;
     if (!replacement && context.chatMetadata?.taleFairyEvidence !== 'off') {
         const hostEvidence = readHostStoryEvidence(context, { ownPromptKey: PROMPT_KEY, activated: activatedStoryContext,
             exclude: [...Object.values(reference).filter(value => typeof value === 'string'), ...accepted.map(message => message.mes)] });
@@ -1150,6 +1162,243 @@ function campaignCompletion(response) {
     return { text: completionText(response), finishReason: 'stop' };
 }
 
+function researchReferenceKey(chatId = String(currentContext().getCurrentChatId?.() || '')) {
+    const context = currentContext();
+    const inputs = generationInputs(context, loadState(context.chatMetadata));
+    // The roleplay's own references decide whether a saved lookup still
+    // describes this setting. Notes, pacing and play do not; accepted play
+    // never changes what the source material says.
+    return plotInputKey(chatId, [], { card: inputs.card, scenario: inputs.scenario, authorNote: inputs.authorNote, worlds: inputs.worlds, group: inputs.group });
+}
+
+async function saveResearch(research) {
+    const context = currentContext();
+    if (String(context.getCurrentChatId?.() || '') !== research.chatId) throw new DOMException('The chat changed before Tale Fairy could save canon research.', 'AbortError');
+    const { chatId, ...saved } = research;
+    context.updateChatMetadata({ ...context.chatMetadata, [RESEARCH_KEY]: saved });
+    await context.saveMetadata?.();
+    renderResearch();
+    return saved;
+}
+
+async function researchServerApi(path, body, signal) {
+    const controller = new AbortController();
+    const forwardAbort = () => controller.abort(signal.reason);
+    if (signal?.aborted) forwardAbort();
+    else signal?.addEventListener('abort', forwardAbort, { once: true });
+    const timer = setTimeout(() => controller.abort(new DOMException('Canon research request timed out after 90s.', 'TimeoutError')), 90000);
+    try {
+        controller.signal.throwIfAborted();
+        const response = await plannerNativeFetch(`${PLANNER_SERVER_BASE}${path}`, {
+            method: 'POST', body: JSON.stringify(body), signal: controller.signal, cache: 'no-store',
+            headers: currentContext().getRequestHeaders?.() || getRequestHeaders?.() || { 'Content-Type': 'application/json' },
+        });
+        const text = await response.text();
+        let payload = null;
+        try { payload = JSON.parse(text); } catch { /* reported below */ }
+        if (!response.ok || !payload?.ok || !payload) {
+            throw Error(payload?.error || (response.status === 404
+                ? 'The Tale Fairy server plugin does not offer canon research. Update it and restart SillyTavern.'
+                : `The canon research server failed (${response.status}).`));
+        }
+        return payload;
+    } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', forwardAbort);
+    }
+}
+
+// One research run: the planner names what to look up, the server plugin reads
+// it. Every failure is reported and leaves planning untouched; an older saved
+// lookup stays in use rather than being replaced by a partial result.
+async function runCanonResearch({ force = false, onProgress = null } = {}) {
+    if (researchPromise) return researchPromise;
+    const context = currentContext(), s = getSettings();
+    const chatId = String(context.getCurrentChatId?.() || '');
+    if (!s.researchEnabled || !chatId) return { skipped: 'disabled' };
+    const controller = new AbortController();
+    researchAbort = controller;
+    const savedBefore = readResearch(context.chatMetadata);
+    const referenceKey = researchReferenceKey(chatId);
+    const promise = (async () => {
+        try {
+            if (!force && researchIsFresh(savedBefore, { referenceKey, staleDays: s.researchStaleDays, mode: s.researchMode })) return { skipped: 'fresh', research: savedBefore };
+            researchError = '';
+            renderResearch();
+            const progress = message => { onProgress?.(message); const status = document.querySelector(`#${EXTENSION_ID}-settings [data-role="research-status"]`); if (status) status.textContent = message; };
+            progress('Planning canon lookups');
+            const chat = messagesFromChat(context.chat || []);
+            const prompt = JSON.stringify(researchContext({ card: bootstrapContext(context, { broad: true }), characterName: context.name2,
+                playerName: context.name1, messages: chat, focus: s.researchFocus, previous: savedBefore, available: researchAvailability(s) }));
+            const plan = await requestAnalysisOnce(prompt, controller.signal, null, {
+                singleShot: true, systemPrompt: researchSystem(), schema: RESEARCH_SCHEMA, responseTokens: RESEARCH_RESPONSE_TOKENS, reasoningMode: 'off',
+                parseResponse: value => parseResearchPlan(extractJson(completionText(value))),
+                label: 'canon research', cacheNamespace: 'canon-research-v1',
+            });
+            controller.signal.throwIfAborted();
+            const base = { franchise: plan.franchise, basis: plan.basis, scope: plan.scope, wikiHint: plan.wikiHint,
+                queries: plan.queries, searchedAt: Date.now(), referenceKey, notices: [], wikis: [] };
+            if (!plan.search || !plan.queries.length) {
+                const research = await saveResearch({ ...base, status: 'empty', sources: [], chatId });
+                return { research };
+            }
+            progress(`Reading ${plan.queries.length} canon lookup${plan.queries.length === 1 ? '' : 's'}`);
+            const result = await researchServerApi('/research', {
+                plan: { search: true, franchise: plan.franchise, basis: plan.basis, scope: plan.scope, wiki_hint: plan.wikiHint,
+                    queries: plan.queries.map(item => ({ q: item.q, target: item.target, wants: item.wants })) },
+                engine: { provider: s.researchEngine, searxngUrl: s.researchSearxngUrl },
+                wikipediaLanguage: s.researchWikipediaLang, customWikiUrl: s.researchWikiUrl,
+            }, controller.signal);
+            controller.signal.throwIfAborted();
+            const research = normalizeResearch({ ...base, status: 'ok', sources: result.sources, notices: result.notices,
+                wikis: result.wikis, engine: result.engine?.provider || '' });
+            if (!research) throw Error('Canon research returned no usable result.');
+            await saveResearch({ ...research, chatId });
+            return { research };
+        } catch (error) {
+            if (controller.signal.aborted) return { skipped: 'stopped' };
+            researchError = error?.message || String(error);
+            recordPlannerProblem('Canon research', error);
+            return { error: researchError };
+        } finally {
+            renderResearch();
+        }
+    })().finally(() => { if (researchPromise === promise) { researchPromise = null; researchAbort = null; } });
+    researchPromise = promise;
+    renderResearch();
+    return promise;
+}
+
+// Called ahead of a full planning pass. Research that is not due costs nothing;
+// "manual" mode only runs from the settings button.
+async function ensureCanonResearch(onProgress = null) {
+    const s = getSettings();
+    if (!s.researchEnabled) return { skipped: 'disabled' };
+    if (s.researchMode === 'manual') return { skipped: 'mode' };
+    const saved = readResearch(currentContext().chatMetadata);
+    if (researchIsFresh(saved, { referenceKey: researchReferenceKey(), staleDays: s.researchStaleDays, mode: s.researchMode })) return { skipped: 'fresh', research: saved };
+    return runCanonResearch({ onProgress });
+}
+
+function researchDueLabel() {
+    const s = getSettings(), saved = readResearch(currentContext().chatMetadata);
+    if (s.researchMode === 'fresh') return 'before every full planning pass';
+    if (s.researchMode === 'manual') return 'only with Research canon now';
+    if (saved && researchIsFresh(saved, { referenceKey: researchReferenceKey(), staleDays: s.researchStaleDays, mode: s.researchMode })) return 'again when stale or when the card or World Info changes';
+    return 'due before the next full planning pass';
+}
+
+function renderResearch(root = document.querySelector(`#${EXTENSION_ID}-settings`)) {
+    if (!root) return;
+    const s = getSettings(), saved = readResearch(currentContext().chatMetadata);
+    const running = Boolean(researchPromise);
+    const status = root.querySelector('[data-role="research-status"]');
+    if (status) status.textContent = !s.researchEnabled ? 'Off'
+        : running ? 'Researching'
+            : researchError ? `Failed · ${researchError}`
+                : saved ? `${researchSummary(saved)} · re-research ${researchDueLabel()}.`
+                    : `No research saved for this chat · ${researchDueLabel()}.`;
+    const list = root.querySelector('[data-role="research-sources"]');
+    if (list) {
+        const lines = (saved?.sources || []).map((item, index) => `${index + 1}. ${item.title || 'Untitled'} · ${item.publisher || item.host}\n${item.url}`);
+        const notices = (saved?.notices || []).map(item => `Notice: ${item}`);
+        list.textContent = [...lines, ...notices].join('\n') || 'Nothing saved for this chat.';
+    }
+    const chat = Boolean(currentContext().getCurrentChatId?.());
+    for (const action of ['research-now', 'research-clear']) {
+        const button = root.querySelector(`[data-action="${action}"]`);
+        if (button) button.disabled = running || !s.researchEnabled || !chat;
+    }
+}
+
+function refreshResearchControls(root = document.querySelector(`#${EXTENSION_ID}-settings`)) {
+    if (!root) return;
+    const s = getSettings();
+    const field = (control, value) => { const element = root.querySelector(`[data-setting="${control}"]`); if (element && document.activeElement !== element) element.value = value; };
+    const check = (control, value) => { const element = root.querySelector(`[data-setting="${control}"]`); if (element) element.checked = value; };
+    check('research-enabled', s.researchEnabled === true);
+    field('research-mode', s.researchMode);
+    field('research-stale', s.researchStaleDays);
+    field('research-focus', s.researchFocus);
+    field('research-engine', s.researchEngine);
+    field('research-searxng', s.researchSearxngUrl);
+    field('research-wiki', s.researchWikiUrl);
+    field('research-wikipedia-lang', s.researchWikipediaLang);
+    const stale = root.querySelector('[data-research-stale]');
+    if (stale) stale.hidden = s.researchMode !== 'cached';
+    const keyed = KEYED_RESEARCH_ENGINES.includes(s.researchEngine);
+    const keyRow = root.querySelector('[data-research-key-row]');
+    if (keyRow) keyRow.hidden = !keyed;
+    const searxng = root.querySelector('[data-research-searxng]');
+    if (searxng) searxng.hidden = s.researchEngine !== 'searxng';
+    const saveKey = root.querySelector('[data-action="research-save-key"]');
+    if (saveKey) saveKey.hidden = !keyed;
+    const engineStatus = root.querySelector('[data-role="research-engine-status"]');
+    if (engineStatus) engineStatus.textContent = !s.researchEngine || s.researchEngine === 'none' ? 'Engine key: not needed for wikis'
+        : s.researchEngine === 'searxng' ? 'Engine key: not needed for SearXNG'
+            : researchEngineStatus === undefined ? 'Engine key: server unavailable'
+                : researchEngineStatus ? `Engine key: saved for ${researchEngineStatus}` : 'Engine key: none saved on the server';
+    renderResearch(root);
+}
+
+function mountResearchControls(root) {
+    const s = getSettings();
+    const save = () => { saveSettingsDebounced(); refreshResearchControls(root); };
+    root.querySelector('[data-setting="research-enabled"]')?.addEventListener('change', e => { s.researchEnabled = e.target.checked; save(); });
+    root.querySelector('[data-setting="research-mode"]')?.addEventListener('change', e => { s.researchMode = e.target.value; save(); });
+    root.querySelector('[data-setting="research-stale"]')?.addEventListener('change', e => {
+        s.researchStaleDays = Math.max(1, Math.floor(Number(e.target.value) || 14)); save();
+    });
+    root.querySelector('[data-setting="research-focus"]')?.addEventListener('change', e => { s.researchFocus = e.target.value.trim(); save(); });
+    root.querySelector('[data-setting="research-engine"]')?.addEventListener('change', e => { s.researchEngine = e.target.value; save(); });
+    root.querySelector('[data-setting="research-searxng"]')?.addEventListener('change', e => { s.researchSearxngUrl = e.target.value.trim(); save(); });
+    root.querySelector('[data-setting="research-wiki"]')?.addEventListener('change', e => { s.researchWikiUrl = e.target.value.trim(); save(); });
+    root.querySelector('[data-setting="research-wikipedia-lang"]')?.addEventListener('change', e => { s.researchWikipediaLang = e.target.value.trim().toLowerCase(); save(); });
+    root.querySelector('[data-action="research-now"]')?.addEventListener('click', () => void runCanonResearch({ force: true }));
+    root.querySelector('[data-action="research-clear"]')?.addEventListener('click', async () => {
+        const context = currentContext();
+        if (!context.chatMetadata?.[RESEARCH_KEY]) return;
+        context.updateChatMetadata({ ...context.chatMetadata, [RESEARCH_KEY]: null });
+        await context.saveMetadata?.();
+        researchError = '';
+        refreshResearchControls(root);
+    });
+    const engineStatus = async () => {
+        const provider = getSettings().researchEngine;
+        try {
+            const result = await plannerServerApi('/research-key');
+            researchEngineStatus = result?.engine?.configured ? result.engine.provider : '';
+        } catch { researchEngineStatus = undefined; }
+        if (provider === getSettings().researchEngine) refreshResearchControls(root);
+    };
+    root.querySelector('[data-action="research-save-key"]')?.addEventListener('click', async () => {
+        const input = root.querySelector('[data-setting="research-key"]');
+        const key = input.value.trim();
+        const engine = root.querySelector('[data-role="research-engine-status"]');
+        if (engine) engine.textContent = 'Saving key';
+        try {
+            const result = await plannerServerApi('/research-key', { method: 'POST', body: JSON.stringify({ provider: s.researchEngine, key }) });
+            researchEngineStatus = result?.engine?.configured ? result.engine.provider : '';
+        } catch (error) {
+            if (engine) engine.textContent = `Key not saved · ${error.message}`;
+            return;
+        } finally { input.value = ''; }
+        refreshResearchControls(root);
+    });
+    root.querySelector('[data-action="research-clear-key"]')?.addEventListener('click', async () => {
+        try {
+            await plannerServerApi('/research-key', { method: 'DELETE' });
+            researchEngineStatus = '';
+        } catch (error) {
+            const engine = root.querySelector('[data-role="research-engine-status"]');
+            if (engine) engine.textContent = `Key not removed · ${error.message}`;
+            return;
+        }
+        refreshResearchControls(root);
+    });
+    void engineStatus();
+}
+
 function analyzeCampaignNow({ manual = false, rebuild = false, replacementRepair = false, acceptedPlay = false } = {}) {
     const context = currentContext();
     const chatId = String(context.getCurrentChatId?.() || '');
@@ -1210,6 +1459,10 @@ async function runCampaignAnalysis(work) {
         if (stopSequence !== analysisStopSequence || chatId !== String(initial.getCurrentChatId?.() || '')) return loadState(initial.chatMetadata);
     }
     await warmPlotWorldInputs(initial);
+    if (stopSequence !== analysisStopSequence || chatId !== String(currentContext().getCurrentChatId?.() || '')) return loadState(currentContext().chatMetadata);
+    // Research finishes before the snapshot is read, so this pass and the
+    // future pass it launches both plan from the same saved lookups.
+    await ensureCanonResearch(showCampaignPhase);
     if (stopSequence !== analysisStopSequence || chatId !== String(currentContext().getCurrentChatId?.() || '')) return loadState(currentContext().chatMetadata);
     const sharedSnapshot = readCampaignSnapshot();
     // Both jobs read the same accepted source and background at startup.
@@ -2312,6 +2565,7 @@ async function withPlannerTabLock(chatId, task) {
 }
 
 function cancelRunningAnalysis(reason, status, options) {
+    researchAbort?.abort(new DOMException(reason, 'AbortError'));
     if (!options?.preserveFuture) { futureHost?.stop(reason, options); futureHost = null; }
     campaignSession?.stop(reason, options);
     clearQueuedAnalysis();
@@ -3346,6 +3600,10 @@ export async function analyzeNow({ note = null, force = false, messages = null, 
         if (fullContextPass) {
             await warmPlotWorldInputs(context);
             controller.signal.throwIfAborted();
+            await ensureCanonResearch();
+            controller.signal.throwIfAborted();
+            const canonResearch = formatResearch(readResearch(currentContext().chatMetadata));
+            if (canonResearch) referenceSources.push({ label: 'Canon research', kind: 'web-reference', priority: 1, text: canonResearch });
             for (const [name, text] of Object.entries(bootstrap)) {
                 referenceSources.push({ label: name, kind: 'character-reference', priority: 0, text });
             }
@@ -4061,7 +4319,7 @@ async function mountUI() {
     uiMountPromise = (async () => {
     // Load the template relative to this module so the extension works from
     // third-party/Tale-Fairy as well as any legacy installation directory.
-    const response = await fetch(new URL(`./settings.html?v=${RUNTIME_VERSION}&progress=1&working-plan=1&soft-targets=1&story-map=1&story-goal=2&full-rebuild=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&fresh-summary=1&future-cards=1&future-controls=1&causal-futures=1&continuous-guidance=2&chat-maintenance=1`, import.meta.url));
+    const response = await fetch(new URL(`./settings.html?v=${RUNTIME_VERSION}&progress=1&working-plan=1&soft-targets=1&story-map=1&story-goal=2&full-rebuild=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&fresh-summary=1&future-cards=1&future-controls=1&causal-futures=1&continuous-guidance=2&chat-maintenance=1&canon-research=1`, import.meta.url));
     if (!response.ok) {
         throw new Error(`Could not load Tale Fairy settings: ${response.status} ${response.statusText}`);
     }
@@ -4218,6 +4476,7 @@ async function mountUI() {
     root.querySelector('[data-action="stop"]').addEventListener('click', stopAnalysis);
     root.querySelector('[data-action="clear-problems"]')?.addEventListener('click', clearPlannerProblems);
     root.querySelector('[data-action="check-storage"]')?.addEventListener('click', () => void runChatMaintenance());
+    mountResearchControls(root);
     root.querySelector('[data-action="reset-settings"]').addEventListener('click', () => resetSettingsToDefaults(root));
     root.querySelector('[data-action="reset"]').addEventListener('click', resetState);
     root.querySelector('[data-action="note"]').addEventListener('click', async () => {
@@ -4339,6 +4598,7 @@ function refreshControls(root = document.querySelector(`#${EXTENSION_ID}-setting
         : source === 'openrouter' ? 'No planner key saved. The public model catalog needs no key; generation requires an OpenRouter key.'
             : 'No password/key saved; keyless endpoints are supported.';
     renderDirectModelOptions(root);
+    refreshResearchControls(root);
 }
 
 export async function livingWorldGuideGenerateInterceptor(_chat, _contextSize, _abort, type) {
@@ -4658,6 +4918,7 @@ eventSource.on(event_types.CHAT_CHANGED, () => {
     // Card browsing only restores saved guidance and collects existing jobs.
     setTimeout(() => {
         renderBoard();
+        renderResearch();
         void refreshCurrentPlanIfNeeded();
     }, 0);
 });

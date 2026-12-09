@@ -69,6 +69,18 @@ They are possibilities, not a fixed itinerary, and the full private outlook is n
 
 Future planning follows the RP or simulation's own premise, scale and rules. Possibilities can branch, converge, coexist or develop independently. Different causes may support a similar event, but preventing it does not require a replacement crisis. Changed roles, defeated actors and completed events can transform or invalidate canon-derived causes. TF can develop a different route only when surviving causes support it; it does not restore events simply to recover canon. Canon and Original prospects share a revisable order with no Canon-first priority; saved Canon cards can wait inactive without occupying every active slot.
 
+## Canon research
+
+Tale Fairy can look up the source material of a canon roleplay before it plans. The planner names what should be checked, the Tale Fairy server plugin reads it, and the result becomes planner-only reference beside the card and World Info. It is built into Tale Fairy and is independent of SillyTavern's WebSearch extension. It is **off by default**.
+
+- **Wikis need no key.** Wikipedia and the franchise's Fandom wiki are read through their APIs; an optional custom MediaWiki address is asked first. Tale Fairy keeps the article lead and the paragraphs that answer the planner's question.
+- **A search engine is optional.** For questions a wiki will not answer, add a Tavily, Brave, Exa or Serper key, or a SearXNG address. The key is stored on the SillyTavern server and never reaches the browser.
+- **The planner decides.** One small planner request proposes up to six lookups for this roleplay's franchise, continuity and era. An original setting gets none.
+- **Saved lookups are reused.** By default the planner is asked again only when the card or World Info changes or the result goes stale. Choose to re-research before every full pass, or only with **Research canon now**.
+- **It cannot mislead planning by itself.** The saved text states that it is fallible third-party reference, possibly about another adaptation, and that user/OOC canon, the card, World Info and accepted play override it. A failed lookup never blocks planning.
+
+Restart SillyTavern after updating the server plugin, then reload the page. See [canon research](docs/canon-research.md) for sources, limits and safety rules.
+
 ## Getting started
 
 1. In SillyTavern, open **Extensions > Install Extension** and paste this repository URL: `https://github.com/scatteredlilies2020/Tale-Fairy`.

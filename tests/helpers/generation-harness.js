@@ -60,6 +60,9 @@ export function generationHarness(messages, state = stateApi.defaultState(), met
         analysisRequestFingerprint: '', analysisRequestInputKey: '', analysisRetryTimer: null, analysisRetryAttempt: 0,
         generationRevision: 0, analysisStopSequence: 0, transcriptRefreshTimer: null,
         replyRepairInFlight: false,
+        // Canon research is off unless a test enables it; the hooks must stay inert.
+        researchAbort: null, researchPromise: null, researchError: '', researchEngineStatus: null,
+        ensureCanonResearch: async () => ({ skipped: 'disabled' }), readResearch: () => null, formatResearch: () => '', renderResearch() {},
         renderAnalysisActivity: status => statuses.push(status), renderInjectionActivity: status => statuses.push(status), renderBoard() {}, updatePrompt() {},
         renderCampaignAttempt() {}, showAnalysisPhase: status => statuses.push(status),
         elapsedLabel: milliseconds => `${Math.floor(milliseconds / 1000)}s`,

@@ -90,6 +90,68 @@
       </div>
 
       <div class="living-world-guide-card">
+        <h4>Canon research</h4>
+        <label class="checkbox_label"><input type="checkbox" data-setting="research-enabled"><span>Look up canon on Wikipedia and fan wikis before planning</span></label>
+        <div class="living-world-guide-grid">
+          <label>Re-research
+            <select class="text_pole" data-setting="research-mode">
+              <option value="cached">When the card or World Info changes, or when stale (default)</option>
+              <option value="fresh">Before every full planning pass</option>
+              <option value="manual">Only with the button below</option>
+            </select>
+            <small>The planner writes the lookups (one small extra planner request), then Tale Fairy reads the articles. Saved results are reused by current and future planning until re-researched. A failed lookup never blocks planning.</small>
+          </label>
+          <label data-research-stale>Stale after (days)
+            <input class="text_pole" type="number" data-setting="research-stale" min="1" step="1" value="14">
+          </label>
+          <label>Research focus
+            <input class="text_pole" type="text" data-setting="research-focus" placeholder="e.g. books only, ignore the films; Third Age">
+            <small>Optional. Tells the planner which continuity or era the lookups must follow.</small>
+          </label>
+        </div>
+        <div class="living-world-guide-status" role="status" aria-live="polite">Canon research: <span data-role="research-status">Off</span></div>
+        <div>
+          <button class="menu_button" type="button" data-action="research-now" title="Ask the planner what to look up for this chat, read the sources, and save them for planning. Uses one planner request.">Research canon now</button>
+          <button class="menu_button" type="button" data-action="research-clear" title="Remove saved research for this chat.">Clear research</button>
+        </div>
+        <details class="living-world-guide-status"><summary>Found sources</summary><div data-role="research-sources" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:18rem;overflow:auto">Nothing saved for this chat.</div></details>
+        <details class="living-world-guide-status"><summary>Web search engine (optional)</summary>
+          <small>Wikis need no key. For questions a wiki will not answer, choose an engine. The key is stored on the SillyTavern server and never reaches the browser.</small>
+          <div class="living-world-guide-grid">
+            <label>Engine
+              <select class="text_pole" data-setting="research-engine">
+                <option value="none">None · wikis only (default)</option>
+                <option value="tavily">Tavily</option>
+                <option value="brave">Brave Search API</option>
+                <option value="exa">Exa</option>
+                <option value="serper">Serper (Google results)</option>
+                <option value="searxng">SearXNG instance</option>
+              </select>
+            </label>
+            <label data-research-key-row>Engine key
+              <input class="text_pole" type="password" data-setting="research-key" autocomplete="off" placeholder="Paste key, then save">
+            </label>
+            <label data-research-searxng>SearXNG instance URL
+              <input class="text_pole" type="text" data-setting="research-searxng" placeholder="https://searx.example.org">
+              <small>The instance must allow the JSON format and must be reachable from the SillyTavern server.</small>
+            </label>
+            <label>Custom wiki API (optional)
+              <input class="text_pole" type="text" data-setting="research-wiki" placeholder="https://example-wiki.org/api.php">
+              <small>An https MediaWiki api.php address, such as a wiki.gg or official wiki. It is asked first for wiki lookups.</small>
+            </label>
+            <label>Wikipedia language
+              <input class="text_pole" type="text" data-setting="research-wikipedia-lang" placeholder="en">
+            </label>
+          </div>
+          <div>
+            <button class="menu_button" type="button" data-action="research-save-key">Save key</button>
+            <button class="menu_button" type="button" data-action="research-clear-key">Remove key</button>
+            <span class="living-world-guide-status" data-role="research-engine-status">Engine key: unknown</span>
+          </div>
+        </details>
+      </div>
+
+      <div class="living-world-guide-card">
         <h4>Private future Chapters</h4>
         <label class="checkbox_label"><input type="checkbox" data-setting="future-enabled"><span>Enable separate future planning</span></label>
         <label class="checkbox_label"><input type="checkbox" data-setting="future-canon"><span>Include canon-based future Chapters</span></label>

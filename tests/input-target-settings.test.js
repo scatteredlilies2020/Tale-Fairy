@@ -8,10 +8,11 @@ import * as role from '../extension/injection-role.js';
 import { normalizeReasoningMode } from '../extension/reasoning-policy.js';
 import { futureInterval, futureCapacity } from '../extension/future-planner.js';
 import { normalizePlannerContext } from '../extension/planner-capacity.js';
+import { DEFAULT_RESEARCH_SETTINGS } from '../extension/research.js';
 
 const source = readFileSync(new URL('../extension/index.js', import.meta.url), 'utf8');
 function settingsHarness(stored = {}) {
-    const scope = vm.createContext({ ...schedule, ...budgets, ...role, normalizeReasoningMode, normalizePlannerContext, futureInterval, futureCapacity,
+    const scope = vm.createContext({ ...schedule, ...budgets, ...role, normalizeReasoningMode, normalizePlannerContext, futureInterval, futureCapacity, DEFAULT_RESEARCH_SETTINGS,
         extension_settings: { test: structuredClone(stored) }, EXTENSION_ID: 'test' });
     for (const name of ['INJECTION_POSITIONS', 'DEFAULT_SETTINGS', 'RETIRED_SIZE_SETTINGS']) {
         vm.runInContext(source.match(new RegExp(`const ${name} = [^\\n]+`))[0], scope);

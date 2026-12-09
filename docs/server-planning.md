@@ -43,6 +43,10 @@ After conversion, a fresh inventory/read verifies **zero remaining stale caches 
 
 The converter validates every retry round trip and the same authenticated packet set, changes only retry-cache JSON values, preserves other metadata and message bytes, creates and reads back an exact gzip backup, rechecks source bytes immediately before atomic replacement, and verifies the written file. It never follows linked storage paths or deletes backups. The backend's synchronous replace critical section does not yield to ST chat saves. Recoverable originals and detailed local results stay under the migration directory; public status exposes only counts and sizes. A local administrator can use `node scripts/migrate-chat-storage.js --user-root <absolute-user-data-directory>` (add `--recheck` only for an intentional new sweep).
 
+## Canon research — v0.20.24
+
+The health capability `research: 1` enables built-in canon research; see [canon research](canon-research.md). `POST /research` performs a planner-written lookup plan against Wikipedia, Fandom, an optional saved wiki and an optional search engine. `GET`, `POST` and `DELETE /research-key` report, save and remove that user's engine key, which is written beneath the signed-in user's data directory and never returned. Requests to wikis are limited to Wikipedia endpoints, Fandom endpoints and the exact wiki address saved in settings; a SearXNG address must be public `https`. No route visits arbitrary result pages, and none makes a model request.
+
 ## Unified manual maintenance — v0.20.18
 
 Health capability `storageMaintenance: 1` enables **Scan, repair & compress** in the existing storage control. It uses the same endpoint with `{retry: true, maintenance: true}`. The browser refuses a storage-only response instead of implying an older server performed expanded checks. Startup still sends neither flag and respects existing complete/attention receipts without another scan. Interrupted explicit runs retain `maintenance: 1` in their receipt and resume that suite. A running storage-only job must finish before an expanded run starts; duplicate expanded calls join the same job.

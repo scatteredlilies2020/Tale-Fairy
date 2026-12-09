@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createStorageMigrationManager, publicStorageMigration } from './storage-migration.js';
+import { createResearchKeyStore, KEYED_ENGINES, RESEARCH_LIMITS, runResearch } from './research.js';
 import { anthropicErrorText, anthropicHeaders, anthropicMessagesUrl, anthropicModelsUrl, anthropicRequestBody,
     isAnthropicStreamEvent, isMissingRoute, normalizeAnthropicModels, openAICompatibleCompletion, readAnthropicMessage } from './anthropic.js';
 
@@ -10,6 +11,10 @@ const PLUGIN = 'tale-fairy';
 const VERSION = '0.20.24';
 const SECRETS_FILE = 'secrets.json';
 const storageMigration = createStorageMigrationManager();
+// Canon research. The engine key stays on the server; confirmed Fandom wikis
+// are remembered per process so each lookup does not repeat discovery.
+const researchKeys = createResearchKeyStore();
+const fandomWikis = new Map();
 const jobs = new Map();
 // Which wire format last answered for a user's direct endpoint. Keyed by user
 // root and URL so one user's proxy never biases another's connection.
@@ -569,9 +574,9 @@ function sendError(res, error) {
     res.status(status).json({ ok: false, error: error.message || String(error) });
 }
 
-export async function init(router, { fetchImpl = fetch, retryDelays = [15000, 60000], requestTimeoutMs = REQUEST_TIMEOUT_MS, maxNetworkAttempts = Infinity } = {}) {
+export async function init(router, { fetchImpl = fetch, retryDelays = [15000, 60000], requestTimeoutMs = REQUEST_TIMEOUT_MS, maxNetworkAttempts = Infinity, researchLimits = RESEARCH_LIMITS } = {}) {
     router.get('/health', (_req, res) => {
-        res.json({ ok: true, plugin: PLUGIN, version: VERSION, detachedPlanner: true, campaignJobs: 1, futureJobs: 1, storageMigration: 1, storageMaintenance: 1 });
+        res.json({ ok: true, plugin: PLUGIN, version: VERSION, detachedPlanner: true, campaignJobs: 1, futureJobs: 1, storageMigration: 1, storageMaintenance: 1, research: 1 });
     });
 
     router.post('/planner-models', async (req, res) => {
@@ -601,6 +606,47 @@ export async function init(router, { fetchImpl = fetch, retryDelays = [15000, 60
             const models = [...catalog.values()].sort((a, b) => a.id.localeCompare(b.id));
             if (!models.length) throw Object.assign(new Error('The endpoint returned no models.'), { status: 502 });
             res.json({ ok: true, models });
+        } catch (error) { sendError(res, error); }
+    });
+
+    router.post('/research', async (req, res) => {
+        try {
+            const body = req.body || {};
+            const engine = body.engine && typeof body.engine === 'object' && !Array.isArray(body.engine) ? body.engine : {};
+            const saved = researchKeys.read(req.user?.directories);
+            const result = await runResearch({
+                plan: body.plan,
+                engine: { provider: engine.provider, searxngUrl: engine.searxngUrl },
+                key: saved?.key || '',
+                wikipediaLanguage: body.wikipediaLanguage,
+                customWikiUrl: typeof body.customWikiUrl === 'string' ? body.customWikiUrl : '',
+            }, { fetchImpl, limits: researchLimits, cache: fandomWikis });
+            res.json({ ok: true, sources: result.sources, notices: result.notices, wikis: result.wikis, engine: result.engine });
+        } catch (error) { sendError(res, error); }
+    });
+
+    // The key is written beneath the signed-in user's data directory and is
+    // never echoed back; the response only names the configured engine.
+    router.post('/research-key', (req, res) => {
+        try {
+            const provider = String(req.body?.provider || '');
+            if (!KEYED_ENGINES.includes(provider)) throw Object.assign(new Error('Unsupported research engine.'), { status: 400 });
+            const saved = researchKeys.save(req.user?.directories, { provider, key: req.body?.key });
+            res.json({ ok: true, engine: { provider: saved.provider, configured: true } });
+        } catch (error) { sendError(res, error); }
+    });
+
+    router.get('/research-key', (req, res) => {
+        try {
+            const saved = researchKeys.read(req.user?.directories);
+            res.json({ ok: true, engine: saved ? { provider: saved.provider, configured: true } : { provider: 'none', configured: false } });
+        } catch (error) { sendError(res, error); }
+    });
+
+    router.delete('/research-key', (req, res) => {
+        try {
+            researchKeys.clear(req.user?.directories);
+            res.json({ ok: true, engine: { provider: 'none', configured: false } });
         } catch (error) { sendError(res, error); }
     });
 
