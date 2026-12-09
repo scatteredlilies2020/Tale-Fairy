@@ -65,7 +65,7 @@ import { ActivatedStoryContext, readHostStoryEvidence } from './rp-context.js?st
 import { campaignJobMeta, campaignJobMatches, recoverCampaignJob } from './campaign-jobs.js?server-jobs=1&future-chapters=1&writer-fit=1';
 import { FUTURE_KEY, FUTURE_ATTEMPT_KEY, FUTURE_RECEIPTS_KEY, PLANNING_EPOCH_KEY,
     futureInterval, futureCapacity, futureOptions, futureReceipts, futureForDirector, validFuture, usableFuture } from './future-planner.js?v=0.20.0&future-chapters=1&chapter-labels=1&portable-frame=1&world-frame=1&creative-planning=1&present-future=1&player-cards=1&story-cards=1&ensemble-pressure=1&concise-arcs=1&story-structure=1&relaxed-conditions=1&concise-prompts=1&autonomous-life=1&future-entry=1&story-life=1&story-lifecycle=1&story-horizons=1&story-progression=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&persistent-entry=1&chapter-scope=2&future-cards=1&future-controls=1&causal-futures=1&context-guard=1&writer-target=2&writer-fit=1&resource-policy=1&future-notes=1&fork-sdk=1&causal-effects=1&world-initiative=1&weighted-influences=2&future-bridges=1&world-frame-activities=1&same-chat-retention=1';
-import { createFutureHost, serializeActivePlanner } from './future-host.js?v=0.20.0&future-chapters=1&chapter-labels=1&server-jobs=1&portable-frame=1&world-frame=1&creative-planning=1&present-future=1&player-cards=1&story-cards=1&ensemble-pressure=1&concise-arcs=1&story-structure=1&story-director=1&relaxed-conditions=1&concise-prompts=1&autonomous-life=1&future-entry=1&story-life=1&story-lifecycle=1&story-horizons=1&story-progression=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&persistent-entry=1&chapter-scope=2&future-cards=1&future-controls=1&causal-futures=1&context-guard=1&writer-target=2&writer-fit=1&resource-policy=1&pending-recovery=1&future-notes=1&causal-effects=1&world-initiative=1&context-chunks=1&world-frame-activities=1&planner-depth=1&same-chat-retention=1';
+import { createFutureHost, serializeActivePlanner } from './future-host.js?v=0.20.0&future-chapters=1&chapter-labels=1&server-jobs=1&portable-frame=1&world-frame=1&creative-planning=1&present-future=1&player-cards=1&story-cards=1&ensemble-pressure=1&concise-arcs=1&story-structure=1&story-director=1&relaxed-conditions=1&concise-prompts=1&autonomous-life=1&future-entry=1&story-life=1&story-lifecycle=1&story-horizons=1&story-progression=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&persistent-entry=1&chapter-scope=2&future-cards=1&future-controls=1&causal-futures=1&context-guard=1&writer-target=2&writer-fit=1&resource-policy=1&pending-recovery=1&future-notes=1&causal-effects=1&world-initiative=1&context-chunks=1&world-frame-activities=1&planner-depth=1&same-chat-retention=1&manual-future=1';
 
 const activatedStoryContext = new ActivatedStoryContext();
 
@@ -1010,12 +1010,31 @@ function scheduleFuturePlanning(options = {}) {
     return getFutureHost().run(options);
 }
 
+// A manual click that starts no request must say why; a silent return looks
+// like a dead button. Automatic passes keep returning the bare result.
+const FUTURE_SKIP_REASONS = {
+    'disabled': 'Future planning is turned off.',
+    'not-due': 'Nothing to plan from: open a chat that has messages.',
+    'server-job-handled': 'An earlier future request on the server was settled first; its result is shown above. Click again to plan once more.',
+    'source-changed': 'The chat or settings changed while planning started; nothing was requested. Click again.',
+};
+
 async function planFutureNow(mode = 'update') {
-    const chatId = String(currentContext().getCurrentChatId?.() || '');
+    const context = currentContext();
+    const chatId = String(context.getCurrentChatId?.() || '');
+    const report = message => {
+        const element = document.querySelector('[data-role="future-status"]');
+        if (element && message) element.textContent = message;
+    };
+    if (!chatId) return report(FUTURE_SKIP_REASONS['not-due']);
     const sequence = analysisStopSequence;
-    await warmPlotWorldInputs(currentContext());
-    if (sequence !== analysisStopSequence || chatId !== String(currentContext().getCurrentChatId?.() || '')) return;
-    return scheduleFuturePlanning({ manual: true, mode });
+    await warmPlotWorldInputs(context);
+    if (sequence !== analysisStopSequence || chatId !== String(currentContext().getCurrentChatId?.() || '')) {
+        return report(FUTURE_SKIP_REASONS['source-changed']);
+    }
+    const result = await scheduleFuturePlanning({ manual: true, mode });
+    if (result?.skipped && FUTURE_SKIP_REASONS[result.skipped]) report(FUTURE_SKIP_REASONS[result.skipped]);
+    return result;
 }
 
 async function disableFuturePlanning() {

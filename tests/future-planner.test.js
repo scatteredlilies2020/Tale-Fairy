@@ -266,6 +266,19 @@ test('later rerolls remember replaced originals with bounded history rather than
     assert.equal(JSON.parse(pure(bounded.state, f.futureOptions(), 'reroll').input.prompt).recent_original_ideas.length, 13);
 });
 
+test('a pending replacement holds automatic future passes but not a manual Update or Reroll', async () => {
+    for (const mode of ['update', 'reroll']) {
+        const h = harness();
+        h.b.replacement = true;
+        assert.equal((await h.host.run()).skipped, 'not-due');
+        assert.equal(h.calls.length, 0, 'a swipe or retry never starts an automatic future request');
+        const result = await h.host.run({ manual: true, mode });
+        assert.equal(result.accepted, true, result.error);
+        assert.equal(h.calls.length, 1, 'one manual click buys exactly one request');
+        assert.equal(JSON.parse(h.calls[0][0]).planning_options.mode, mode);
+    }
+});
+
 test('manual reroll coalesces clicks and recovers using the original mode and novelty guard', async () => {
     for (const duplicate of [false, true]) {
         let release; const h = harness(() => new Promise(resolve => { release = resolve; }));

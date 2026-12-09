@@ -93,7 +93,10 @@ export function createFutureHost(api) {
         const initial = read(baseSnapshot);
         initial.futureMode = manual && mode === 'reroll' ? 'reroll' : 'update';
         const startingStop = stopRevision;
-        if (!initial.enabled || !initial.chatId || !initial.messages.length || initial.replacement
+        // Like the current guide, an explicit Update or Reroll may run while a
+        // replacement is pending: the snapshot already plans from the accepted
+        // prefix without the discarded reply. Only automatic passes wait.
+        if (!initial.enabled || !initial.chatId || !initial.messages.length || initial.replacement && !manual
             || !manual && (api.settings().automaticPlanning === false || !futureDue(initial, api.fingerprint, api.settings().futureInterval, api.settings().earlyReviews === true))) return Promise.resolve({ accepted: false, skipped: 'not-due' });
         pending = api.lock(initial.chatId, async () => {
             const recovered = await recover({ preflight: true });
