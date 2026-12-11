@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-import { campaignAttemptSummary, serverPlannerProgress, PLANNER_RESPONSE_TIMEOUT_MS } from '../extension/planner-progress.js';
+import { campaignAttemptSummary, serverPlannerProgress, PLANNER_RESPONSE_TIMEOUT_MS, PLANNER_RETRY_WAIT_MINUTES, normalizePlannerRetryWait, plannerBrowserWaitMs, plannerRetryWaitMs } from '../extension/planner-progress.js';
 import { futureInterval, futureCapacity } from '../extension/future-planner.js';
 import { resolvePlannerBudgets } from '../extension/planner-budgets.js';
 
@@ -20,6 +20,26 @@ test('director tracker reports one story-planning request and uses a practical t
     const summary = campaignAttemptSummary({ status: 'complete', requestCount: 1, stages: ['director'], durationMs: 14000 });
     assert.match(summary, /14s · 1 request · story planning/);
     assert.doesNotMatch(summary, /scene selection|correction/);
+});
+
+test('retry wait is whole minutes within safe bounds; blank or malformed choices mean the four-minute default', () => {
+    const { default: fallback, min, max } = PLANNER_RETRY_WAIT_MINUTES;
+    assert.deepEqual([fallback, min, max], [4, 1, 30]);
+    assert.equal(normalizePlannerRetryWait(undefined), fallback);
+    for (const [stored, expected] of [[2, 2], ['6', 6], [2.6, 3], [1, min], [30, max], [45, max], [0, fallback], [-3, fallback], ['', fallback], [null, fallback], ['soon', fallback]]) {
+        assert.equal(normalizePlannerRetryWait(stored), expected, String(stored));
+    }
+    assert.equal(plannerRetryWaitMs({ plannerRetryWaitMinutes: 6 }), 360000);
+    assert.equal(plannerRetryWaitMs({}), fallback * 60 * 1000);
+    assert.equal(plannerRetryWaitMs(undefined), fallback * 60 * 1000);
+});
+
+test('the tab keeps waiting while one silent server attempt can still finish whenever a longer retry wait is chosen', () => {
+    assert.equal(plannerBrowserWaitMs(plannerRetryWaitMs({ plannerRetryWaitMinutes: 2 })), PLANNER_RESPONSE_TIMEOUT_MS);
+    assert.equal(plannerBrowserWaitMs(plannerRetryWaitMs({ plannerRetryWaitMinutes: 4 })), PLANNER_RESPONSE_TIMEOUT_MS, 'the default keeps the five-minute wait');
+    assert.equal(plannerBrowserWaitMs(plannerRetryWaitMs({ plannerRetryWaitMinutes: 10 })), 11 * 60 * 1000);
+    assert.equal(plannerBrowserWaitMs(plannerRetryWaitMs({ plannerRetryWaitMinutes: 30 })), 31 * 60 * 1000);
+    assert.equal(plannerBrowserWaitMs(NaN), PLANNER_RESPONSE_TIMEOUT_MS);
 });
 test('tracker distinguishes local preparation failure from provider requests and old successes', () => {
     assert.equal(campaignAttemptSummary({ status: 'started', requestCount: 0 }, true), 'Building planner context');
@@ -97,7 +117,7 @@ test('tracker distinguishes unknown legacy completion from confirmed success and
 
 test('the panel states derived planner sizes and the effective review interval without rewriting settings', () => {
     const original = { fullReviewInterval: 12, planningDepth: 'thorough', plannerContextTokens: 0, plannerInputTokens: 0,
-        memoryContextTokens: 700, plannerResponseTokens: 0, writerContextTokens: 2400 };
+        memoryContextTokens: 700, plannerResponseTokens: 0, writerContextTokens: 2400, plannerRetryWaitMinutes: 6 };
     const settings = { ...original };
     const elements = new Map();
     const root = { querySelector: selector => {
@@ -118,6 +138,7 @@ test('the panel states derived planner sizes and the effective review interval w
     assert.equal(root.querySelector('[data-setting="memory-context"]').value, 700);
     assert.equal(root.querySelector('[data-setting="planner-response"]').value, 0);
     assert.equal(root.querySelector('[data-setting="writer-target"]').value, 2400);
+    assert.equal(root.querySelector('[data-setting="planner-retry-wait"]').value, 6);
     assert.match(root.querySelector('[data-role="planner-budgets"]').textContent,
         /Planner sizes at thorough depth: about 14,750 input tokens per pass \(19,500 for a Full rebuild\), of which up to 700 are memory\. Responses aim for 1,350 tokens \(2,100 for a fresh plan\)\./);
     assert.equal(root.querySelector('[data-setting="full-review-interval"]').value, 12);

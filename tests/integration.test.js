@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
+import { PLANNER_RETRY_WAIT_MINUTES } from '../extension/planner-progress.js';
 
 const source = await readFile(new URL('../extension/index.js', import.meta.url), 'utf8');
 const stateSource = await readFile(new URL('../extension/state.js', import.meta.url), 'utf8');
@@ -141,6 +142,7 @@ for (const [marker, seeds] of [
     ['story-throughline', ['story-progression.js', 'working-plan.js', 'bounded-story.js', 'story-preparation.js', 'story-outlook.js', 'campaign-review.js', 'planner-context.js', 'index.js']],
     ['persistent-entry', ['campaign-planner.js', 'story-preparation.js', 'index.js']],
     ['planner-depth', ['planner-budgets.js', 'planner-capacity.js', 'future-host.js']],
+    ['retry-wait', ['planner-progress.js', 'campaign-session.js', 'future-host.js']],
 ]) test(`${marker} cache invalidation reaches every transitive browser importer`, async () => {
     const directory = new URL('../extension/', import.meta.url);
     const files = (await readdir(directory)).filter(name => name.endsWith('.js'));
@@ -158,6 +160,22 @@ for (const [marker, seeds] of [
         assert.match(edge.query, new RegExp(`[?&]${marker}=${marker === 'writer-target' ? 2 : 1}(?:&|$)`), `${edge.file} must reload ${edge.target}`);
     }
     assert.match(manifest.js, new RegExp(`[?&]${marker}=${marker === 'writer-target' ? 2 : 1}(?:&|$)`));
+});
+
+test('the retry wait setting shares one policy between the panel, the browser entry and the server plugin', () => {
+    const { default: fallback, min, max } = PLANNER_RETRY_WAIT_MINUTES;
+    const templateUrl = source.match(/\.\/settings\.html\?[^`]+/)?.[0];
+    assert.match(templateUrl, /&retry-wait=1(?:&|$)/);
+    assert.ok(template.includes(`type="number" data-setting="planner-retry-wait" min="${min}" max="${max}" step="1" value="${fallback}"`));
+    assert.match(source, /requestTimeoutMs: plannerRetryWaitMs\(getSettings\(\)\)/);
+    assert.match(source, /\[data-setting="planner-retry-wait"\]'\)\.addEventListener\('change', e => \{ s\.plannerRetryWaitMinutes = normalizePlannerRetryWait\(e\.target\.value\); e\.target\.value = s\.plannerRetryWaitMinutes; save\(\); \}\);/,
+        'the control saves the bounded value without invalidating the planner');
+    assert.equal(source.split('timeoutMs: plannerResponseWait,').length - 1, 2, 'both the guide and the future sessions wait with the setting');
+    assert.match(pluginSource, /requestedTimeoutMs\(req\.body\?\.requestTimeoutMs, requestTimeoutMs\)/);
+    // Evaluate the server constants, so formatting never masks a different policy.
+    const constant = name => Function(`return ${pluginSource.match(new RegExp(`^const ${name} = ([^;]+);$`, 'm'))[1]}`)();
+    assert.equal(constant('REQUEST_TIMEOUT_MS'), fallback * 60 * 1000);
+    assert.deepEqual(constant('REQUEST_TIMEOUT_LIMITS_MS'), [min * 60 * 1000, max * 60 * 1000]);
 });
 
 test('planner input proof travels through normal saves and detached recovery', () => {

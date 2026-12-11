@@ -9,10 +9,12 @@ import { normalizeReasoningMode } from '../extension/reasoning-policy.js';
 import { futureInterval, futureCapacity } from '../extension/future-planner.js';
 import { normalizePlannerContext } from '../extension/planner-capacity.js';
 import { DEFAULT_RESEARCH_SETTINGS } from '../extension/research.js';
+import { normalizePlannerRetryWait, PLANNER_RETRY_WAIT_MINUTES } from '../extension/planner-progress.js';
 
 const source = readFileSync(new URL('../extension/index.js', import.meta.url), 'utf8');
 function settingsHarness(stored = {}) {
     const scope = vm.createContext({ ...schedule, ...budgets, ...role, normalizeReasoningMode, normalizePlannerContext, futureInterval, futureCapacity, DEFAULT_RESEARCH_SETTINGS,
+        normalizePlannerRetryWait, PLANNER_RETRY_WAIT_MINUTES,
         extension_settings: { test: structuredClone(stored) }, EXTENSION_ID: 'test' });
     for (const name of ['INJECTION_POSITIONS', 'DEFAULT_SETTINGS', 'RETIRED_SIZE_SETTINGS']) {
         vm.runInContext(source.match(new RegExp(`const ${name} = [^\\n]+`))[0], scope);
@@ -45,6 +47,15 @@ test('fresh installs and the former 8k and 10k defaults resolve to automatic pla
         assert.equal(resolved.memory, 1000);
         assert.deepEqual(resolved.response, { review: 900, setup: 1400, futureCard: 150 });
         assert.equal(resolved.writer, 2400);
+    }
+});
+
+test('planner retry wait defaults to four minutes and keeps a deliberate choice within bounds across saves', () => {
+    assert.equal(settingsHarness({}).getSettings().plannerRetryWaitMinutes, 4);
+    for (const [stored, expected] of [[2, 2], ['7', 7], [2.6, 3], [45, 30], [1, 1], [0, 4], ['soon', 4]]) {
+        const settings = settingsHarness({ plannerRetryWaitMinutes: stored }).getSettings();
+        assert.equal(settings.plannerRetryWaitMinutes, expected, String(stored));
+        assert.equal(settingsHarness(settings).getSettings().plannerRetryWaitMinutes, expected, 'survives being saved and reloaded');
     }
 });
 

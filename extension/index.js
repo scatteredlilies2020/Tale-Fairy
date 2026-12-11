@@ -14,8 +14,8 @@ import { createContinuityAvailabilityMonitor } from './continuity-availability.j
 import { readEvidenceProviders, evidenceRevisionKey } from './evidence-providers.js?story-lifecycle=1&resource-policy=1&availability=1';
 import { campaignEvidenceMessages, campaignReviewWindow } from './campaign-evidence.js?fresh-summary=1';
 import { campaignReviewedCount, campaignCheckpoint, campaignReconsideration, verifiedClosedSubjects } from './campaign-review.js?rp-understanding=1&soft-targets=1&story-map=1&story-goal=2&story-horizons=1&story-progression=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&story-lifecycle=1&story-life=1&future-entry=1&persistent-entry=1&autonomous-life=1&concise-prompts=1&relaxed-conditions=1&rp-departures=1&horizon-links=3&story-structure=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&player-cards=1&present-future=1&creative-planning=1&world-frame=1&portable-frame=1&chapter-labels=1&future-controls=1&writer-target=2&writer-fit=1&resource-policy=1&causal-effects=1&world-initiative=1&world-frame-activities=1';
-import { CampaignSession, CAMPAIGN_ATTEMPT_KEY } from './campaign-session.js?v=0.14.36&token-budget=1&rp-plot=1&progress=1&follow-through=1&working-plan=1&recovery=1&review-checkpoint=1&rp-understanding=1&soft-targets=1&story-map=1&story-goal=2&story-horizons=1&story-progression=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&story-lifecycle=1&story-life=1&future-entry=1&persistent-entry=1&autonomous-life=1&request-policy=2&concise-prompts=1&relaxed-conditions=1&rp-departures=1&horizon-links=3&story-director=1&story-structure=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&planner-timeout=1&player-cards=1&present-future=1&creative-planning=1&world-frame=1&portable-frame=1&server-jobs=1&chapter-labels=1&future-chapters=1&future-controls=1&writer-target=2&writer-fit=1&resource-policy=1&pending-recovery=1&fork-sdk=1&causal-effects=1&world-initiative=1&context-chunks=1&world-frame-activities=1';
-import { campaignAttemptSummary, serverPlannerProgress } from './planner-progress.js?v=1&recovery=1&review-checkpoint=1&story-workshop=1&request-policy=2&story-director=1&planner-timeout=1&server-jobs=1&bounded-retries=1&pending-recovery=1';
+import { CampaignSession, CAMPAIGN_ATTEMPT_KEY } from './campaign-session.js?v=0.14.36&token-budget=1&rp-plot=1&progress=1&follow-through=1&working-plan=1&recovery=1&review-checkpoint=1&rp-understanding=1&soft-targets=1&story-map=1&story-goal=2&story-horizons=1&story-progression=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&story-lifecycle=1&story-life=1&future-entry=1&persistent-entry=1&autonomous-life=1&request-policy=2&concise-prompts=1&relaxed-conditions=1&rp-departures=1&horizon-links=3&story-director=1&story-structure=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&planner-timeout=1&player-cards=1&present-future=1&creative-planning=1&world-frame=1&portable-frame=1&server-jobs=1&chapter-labels=1&future-chapters=1&future-controls=1&writer-target=2&writer-fit=1&resource-policy=1&pending-recovery=1&fork-sdk=1&causal-effects=1&world-initiative=1&context-chunks=1&world-frame-activities=1&retry-wait=1';
+import { campaignAttemptSummary, normalizePlannerRetryWait, PLANNER_RETRY_WAIT_MINUTES, plannerBrowserWaitMs, plannerRetryWaitMs, serverPlannerProgress } from './planner-progress.js?v=1&recovery=1&review-checkpoint=1&story-workshop=1&request-policy=2&story-director=1&planner-timeout=1&server-jobs=1&bounded-retries=1&pending-recovery=1&retry-wait=1';
 import { finalizeNotebookCompactions, writeNotebookArchive } from './notebook-compaction.js?v=0.14.22';
 import { eventSource, event_types, extension_prompt_roles, extension_prompt_types, generateRaw, Generate, setExtensionPrompt, getRequestHeaders, getCharacterCardFields, saveSettingsDebounced } from '/script.js';
 import { getContext } from '/scripts/st-context.js';
@@ -65,7 +65,7 @@ import { ActivatedStoryContext, readHostStoryEvidence } from './rp-context.js?st
 import { campaignJobMeta, campaignJobMatches, recoverCampaignJob } from './campaign-jobs.js?server-jobs=1&future-chapters=1&writer-fit=1';
 import { FUTURE_KEY, FUTURE_ATTEMPT_KEY, FUTURE_RECEIPTS_KEY, PLANNING_EPOCH_KEY,
     futureInterval, futureCapacity, futureOptions, futureReceipts, futureForDirector, validFuture, usableFuture } from './future-planner.js?v=0.20.0&future-chapters=1&chapter-labels=1&portable-frame=1&world-frame=1&creative-planning=1&present-future=1&player-cards=1&story-cards=1&ensemble-pressure=1&concise-arcs=1&story-structure=1&relaxed-conditions=1&concise-prompts=1&autonomous-life=1&future-entry=1&story-life=1&story-lifecycle=1&story-horizons=1&story-progression=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&persistent-entry=1&chapter-scope=2&future-cards=1&future-controls=1&causal-futures=1&context-guard=1&writer-target=2&writer-fit=1&resource-policy=1&future-notes=1&fork-sdk=1&causal-effects=1&world-initiative=1&weighted-influences=2&future-bridges=1&world-frame-activities=1&same-chat-retention=1';
-import { createFutureHost, serializeActivePlanner } from './future-host.js?v=0.20.0&future-chapters=1&chapter-labels=1&server-jobs=1&portable-frame=1&world-frame=1&creative-planning=1&present-future=1&player-cards=1&story-cards=1&ensemble-pressure=1&concise-arcs=1&story-structure=1&story-director=1&relaxed-conditions=1&concise-prompts=1&autonomous-life=1&future-entry=1&story-life=1&story-lifecycle=1&story-horizons=1&story-progression=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&persistent-entry=1&chapter-scope=2&future-cards=1&future-controls=1&causal-futures=1&context-guard=1&writer-target=2&writer-fit=1&resource-policy=1&pending-recovery=1&future-notes=1&causal-effects=1&world-initiative=1&context-chunks=1&world-frame-activities=1&planner-depth=1&same-chat-retention=1&manual-future=1';
+import { createFutureHost, serializeActivePlanner } from './future-host.js?v=0.20.0&future-chapters=1&chapter-labels=1&server-jobs=1&portable-frame=1&world-frame=1&creative-planning=1&present-future=1&player-cards=1&story-cards=1&ensemble-pressure=1&concise-arcs=1&story-structure=1&story-director=1&relaxed-conditions=1&concise-prompts=1&autonomous-life=1&future-entry=1&story-life=1&story-lifecycle=1&story-horizons=1&story-progression=1&story-workshop=1&story-bridge=1&story-outlook=1&story-throughline=1&persistent-entry=1&chapter-scope=2&future-cards=1&future-controls=1&causal-futures=1&context-guard=1&writer-target=2&writer-fit=1&resource-policy=1&pending-recovery=1&future-notes=1&causal-effects=1&world-initiative=1&context-chunks=1&world-frame-activities=1&planner-depth=1&same-chat-retention=1&manual-future=1&retry-wait=1';
 
 const activatedStoryContext = new ActivatedStoryContext();
 
@@ -82,7 +82,7 @@ const PROMPT_KEY = `${EXTENSION_ID}_context`;
 const DIRECT_CUSTOM_CHOICE = '__direct_custom__';
 const DIRECT_OPENROUTER_CHOICE = '__direct_openrouter__';
 const INJECTION_POSITIONS = new Set(['before-main', 'after-main', 'before-character-definitions', 'after-character-definitions', 'before-example-messages', 'after-example-messages', 'before-an', 'after-an', 'before-chat-history', 'after-chat-history', 'before-jailbreak', 'after-jailbreak', 'at-depth']);
-const DEFAULT_SETTINGS = { enabled: true, automaticPlanning: true, earlyReviews: false, planningDepth: 'balanced', plannerContextTokens: 0, plannerInputTokens: 0, memoryContextTokens: 0, plannerResponseTokens: 0, writerContextTokens: 2400, futureEnabled: true, futureInterval: 40, futureCanon: true, futureBackground: false, futureCapacity: 6, mode: 'balanced', analysisProfileId: '', analysisSource: 'active', analysisProvider: 'custom', analysisModel: '', analysisUrl: '', analysisSecretId: '', analysisReasoningMode: 'low', analysisTemperature: 1, directSettingsMigrated: false, directCustomModel: '', directCustomUrl: '', directCustomSecretId: '', directOpenRouterModel: '', directOpenRouterUrl: '', directOpenRouterSecretId: '', injectionPosition: 'at-depth', injectionDepth: 1, injectionRole: DEFAULT_INJECTION_ROLE, includeWorldInfo: false, showDirectorNotes: false, continuityIntegration: true, fullReviewInterval: DEFAULT_REFRESH_INTERVAL, contextSettingsVersion: 17, ...DEFAULT_RESEARCH_SETTINGS };
+const DEFAULT_SETTINGS = { enabled: true, automaticPlanning: true, earlyReviews: false, planningDepth: 'balanced', plannerContextTokens: 0, plannerInputTokens: 0, memoryContextTokens: 0, plannerResponseTokens: 0, plannerRetryWaitMinutes: PLANNER_RETRY_WAIT_MINUTES.default, writerContextTokens: 2400, futureEnabled: true, futureInterval: 40, futureCanon: true, futureBackground: false, futureCapacity: 6, mode: 'balanced', analysisProfileId: '', analysisSource: 'active', analysisProvider: 'custom', analysisModel: '', analysisUrl: '', analysisSecretId: '', analysisReasoningMode: 'low', analysisTemperature: 1, directSettingsMigrated: false, directCustomModel: '', directCustomUrl: '', directCustomSecretId: '', directOpenRouterModel: '', directOpenRouterUrl: '', directOpenRouterSecretId: '', injectionPosition: 'at-depth', injectionDepth: 1, injectionRole: DEFAULT_INJECTION_ROLE, includeWorldInfo: false, showDirectorNotes: false, continuityIntegration: true, fullReviewInterval: DEFAULT_REFRESH_INTERVAL, contextSettingsVersion: 17, ...DEFAULT_RESEARCH_SETTINGS };
 // Replaced by the derived planner sizes in planner-budgets.js, with each
 // former default. Older migrations still read these values.
 const RETIRED_SIZE_SETTINGS = Object.freeze({ maxPromptTokens: 10000, setupOutputTokens: 1400, reviewOutputTokens: 900, futureCardTokens: 150, recentContextTokens: 6000, messageTokenLimit: 700, summaryContextTokens: 1000, continuityContextTokens: 3500, routineInputTokens: 6000, reviewInputTokens: 14000 });
@@ -301,6 +301,8 @@ function getSettings() {
     if (settings.analysisReasoningMode === 'default') settings.analysisReasoningMode = 'auto';
     settings.analysisTemperature = normalizePlannerTemperature(settings.analysisTemperature);
     settings.planningDepth = normalizePlanningDepth(settings.planningDepth);
+    // Neither a provider nor a budget change: it never restarts work in flight.
+    settings.plannerRetryWaitMinutes = normalizePlannerRetryWait(settings.plannerRetryWaitMinutes);
     for (const key of ['plannerInputTokens', 'memoryContextTokens', 'plannerResponseTokens']) {
         settings[key] = Math.max(0, Math.floor(Number(settings[key]) || 0));
     }
@@ -453,7 +455,7 @@ function installDetachedPlannerTransport() {
         const response = await plannerNativeFetch(`${PLANNER_SERVER_BASE}/planner-jobs/generate`, {
             method: 'POST',
             headers: init.headers || currentContext().getRequestHeaders?.() || getRequestHeaders?.() || { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ request, meta, backendPath: pathname }),
+            body: JSON.stringify({ request, meta, backendPath: pathname, requestTimeoutMs: plannerRetryWaitMs(getSettings()) }),
             signal: init.signal,
             cache: 'no-store',
         });
@@ -952,6 +954,12 @@ function campaignMode(context = currentContext()) {
     return loadState(context.chatMetadata).plannerContract === 15;
 }
 
+// Read for each planner call: a changed retry wait reaches the next request of
+// a long-lived session and never restarts work that is already in flight.
+function plannerResponseWait() {
+    return plannerBrowserWaitMs(plannerRetryWaitMs(getSettings()));
+}
+
 function getFutureHost() {
     return futureHost ||= createFutureHost({
         readBase: readCampaignSnapshot, metadata: () => currentContext().chatMetadata,
@@ -962,6 +970,7 @@ function getFutureHost() {
         saveSharedAttempt: a => { try { plannerStorage()?.setItem(`${FUTURE_ATTEMPT_KEY}:${a.chatId}`, JSON.stringify(a)); } catch { /* metadata fallback */ } },
         buildCommon: snapshot => buildCampaignHostInput({ ...snapshot, futureCards: [], futurePlanning: true }),
         generateGate: task => analysisModelOptions().active ? serializeActivePlanner(task) : task(),
+        timeoutMs: plannerResponseWait,
         prepareContext: preparePlannerContext,
         generate: (prompt, signal, meta, spec) => requestAnalysisOnce(prompt, signal, meta, { ...spec, parseResponse: campaignCompletion }),
         lock: (chatId, task) => withPlannerTabLock(`${chatId}:future`, task),
@@ -1704,6 +1713,7 @@ async function runCampaignAnalysis(work) {
     void scheduleFuturePlanning({ baseSnapshot: sharedSnapshot });
     campaignSession ||= new CampaignSession({ read: readCampaignSnapshot, prepare: buildCampaignHostInput,
         generateGate: task => analysisModelOptions().active ? serializeActivePlanner(task) : task(),
+        timeoutMs: plannerResponseWait,
         runPass: ownedPass, evidenceRestart: false,
         guardEvidence: !OWNED_SCHEMA.name.startsWith('tale_fairy_story_director_'),
         fingerprint: campaignFingerprint, saveAttempt: saveCampaignAttempt, commit: commitCampaignPreparation,
@@ -4554,7 +4564,7 @@ async function mountUI() {
     uiMountPromise = (async () => {
     // Load the template relative to this module so the extension works from
     // third-party/Tale-Fairy as well as any legacy installation directory.
-    const response = await fetch(new URL(`./settings.html?v=${RUNTIME_VERSION}&progress=1&working-plan=1&soft-targets=1&story-map=1&story-goal=2&full-rebuild=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&fresh-summary=1&future-cards=1&future-controls=1&causal-futures=1&continuous-guidance=2&chat-maintenance=1&canon-research=4`, import.meta.url));
+    const response = await fetch(new URL(`./settings.html?v=${RUNTIME_VERSION}&progress=1&working-plan=1&soft-targets=1&story-map=1&story-goal=2&full-rebuild=1&concise-arcs=1&ensemble-pressure=1&story-cards=1&fresh-summary=1&future-cards=1&future-controls=1&causal-futures=1&continuous-guidance=2&chat-maintenance=1&canon-research=4&retry-wait=1`, import.meta.url));
     if (!response.ok) {
         throw new Error(`Could not load Tale Fairy settings: ${response.status} ${response.statusText}`);
     }
@@ -4571,7 +4581,7 @@ async function mountUI() {
     root.querySelector('[data-setting="model"]').value = s.analysisModel;
     root.querySelector('[data-setting="url"]').value = s.analysisUrl;
     root.querySelector('[data-setting="continuity"]').checked = Boolean(s.continuityIntegration);
-    for (const [control, key] of [['writer-target', 'writerContextTokens'], ['planner-input', 'plannerInputTokens'], ['memory-context', 'memoryContextTokens'], ['planner-response', 'plannerResponseTokens']]) {
+    for (const [control, key] of [['writer-target', 'writerContextTokens'], ['planner-input', 'plannerInputTokens'], ['memory-context', 'memoryContextTokens'], ['planner-response', 'plannerResponseTokens'], ['planner-retry-wait', 'plannerRetryWaitMinutes']]) {
         const field = root.querySelector(`[data-setting="${control}"]`);
         if (field) field.value = s[key];
     }
@@ -4678,6 +4688,8 @@ async function mountUI() {
     for (const [control, key] of [['memory-context', 'memoryContextTokens'], ['planner-response', 'plannerResponseTokens']]) {
         root.querySelector(`[data-setting="${control}"]`).addEventListener('change', e => { s[key] = Math.max(0, Math.floor(Number(e.target.value) || 0)); e.target.value = s[key]; save(); });
     }
+    // Read when a planner request is submitted, so it never restarts in-flight work.
+    root.querySelector('[data-setting="planner-retry-wait"]').addEventListener('change', e => { s.plannerRetryWaitMinutes = normalizePlannerRetryWait(e.target.value); e.target.value = s.plannerRetryWaitMinutes; save(); });
     root.querySelector('[data-setting="injection-position"]').addEventListener('change', e => { s.injectionPosition = e.target.value; save(); });
     root.querySelector('[data-setting="injection-depth"]').addEventListener('change', e => { s.injectionDepth = Math.min(100, Math.max(0, Number(e.target.value) || 0)); e.target.value = s.injectionDepth; save(); });
     root.querySelector('[data-setting="injection-role"]').addEventListener('change', e => { s.injectionRole = e.target.value; save(); });
@@ -4806,7 +4818,7 @@ function refreshControls(root = document.querySelector(`#${EXTENSION_ID}-setting
     reviewInterval.value = s.fullReviewInterval;
     const campaignHelp = root.querySelector('[data-role="campaign-budget-help"]');
     if (campaignHelp) campaignHelp.hidden = !campaign;
-    for (const [control, key] of [['writer-target', 'writerContextTokens'], ['planner-input', 'plannerInputTokens'], ['memory-context', 'memoryContextTokens'], ['planner-response', 'plannerResponseTokens']]) {
+    for (const [control, key] of [['writer-target', 'writerContextTokens'], ['planner-input', 'plannerInputTokens'], ['memory-context', 'memoryContextTokens'], ['planner-response', 'plannerResponseTokens'], ['planner-retry-wait', 'plannerRetryWaitMinutes']]) {
         const field = root.querySelector(`[data-setting="${control}"]`);
         if (field) field.value = s[key];
     }

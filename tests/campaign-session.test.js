@@ -394,6 +394,17 @@ test('timeout releases a hung adapter, aborts its signal and rejects late output
     assert.equal((await f.session.request({ manual: true })).accepted, true);
 });
 
+test('a response wait given as a function is read for each request, so a changed retry wait reaches a long-lived session', async () => {
+    let wait = 15;
+    const f = fixture(() => wait === 15 ? new Promise(() => {}) : reply);
+    f.session = new CampaignSession({ ...f.options, timeoutMs: () => wait });
+    assert.match((await f.session.request()).error, /timed out/);
+    assert.equal(f.calls(), 1);
+    wait = 60000;
+    assert.equal((await f.session.request({ manual: true })).accepted, true);
+    assert.equal(f.calls(), 2);
+});
+
 test('Stop releases an adapter which ignores abort and cannot commit its late response', async () => {
     let release;
     const f = fixture(() => new Promise(resolve => { release = resolve; }));

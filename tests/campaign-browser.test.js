@@ -12,6 +12,7 @@ import { HORIZON_SCHEMA, SCENE_SCHEMA, preparationInput, preparationPass, PREPAR
 import { DIRECTOR_SCHEMA } from '../extension/story-director.js';
 import { createFutureHost, serializeActivePlanner } from '../extension/future-host.js';
 import { CampaignSession } from '../extension/campaign-session.js';
+import { plannerBrowserWaitMs, plannerRetryWaitMs } from '../extension/planner-progress.js';
 import { campaignEvidenceMessages, campaignReviewWindow } from '../extension/campaign-evidence.js';
 import { completionText } from '../extension/completion-response.js';
 import { readEvidenceProviders, evidenceRevisionKey, registerEvidenceProvider } from '../extension/evidence-providers.js';
@@ -195,13 +196,14 @@ function browser(send = async args => plannedResponse(args), initialState = defa
         plannerStorage: () => ({ getItem: key => shared.get(key), setItem: (key, value) => shared.set(key, value), removeItem: key => shared.delete(key) }),
         withPlannerTabLock: (_id, task) => task(),
         chunkPlannerContext, measureStoryInput, plannerContextLimit, plannerOutputTokenBudget, INTERNAL_PLANNER_MARKER: plannerMarker,
+        plannerBrowserWaitMs, plannerRetryWaitMs,
         plannerReasoningMode: () => h.settings.analysisReasoningMode,
         requestAnalysisOnce: async (prompt, signal, meta, spec) => {
             requests.push({ prompt, signal, meta, spec });
             return spec.parseResponse(await send({ prompt, signal, meta, spec }));
         },
     });
-    for (const name of ['waitForAbortable', 'preparePlannerContext', 'emptyGuidancePreview', 'showCampaignPhase', 'readCampaignSnapshot', 'buildCampaignHostInput', 'saveCampaignAttempt', 'campaignCompletion', 'runCampaignAnalysis', 'analyzeCampaignNow', 'startCampaignPlanning', 'applyCampaignInstruction', 'rebuildGuideState', 'analyzeNow']) {
+    for (const name of ['waitForAbortable', 'preparePlannerContext', 'emptyGuidancePreview', 'showCampaignPhase', 'readCampaignSnapshot', 'buildCampaignHostInput', 'saveCampaignAttempt', 'campaignCompletion', 'runCampaignAnalysis', 'analyzeCampaignNow', 'startCampaignPlanning', 'applyCampaignInstruction', 'rebuildGuideState', 'analyzeNow', 'plannerResponseWait']) {
         vm.runInContext(source.match(new RegExp(`(?:export )?(?:async )?function ${name}\\([^]*?^}`, 'm'))[0].replace(/^export /u, ''), h.scope);
     }
     if (future) {

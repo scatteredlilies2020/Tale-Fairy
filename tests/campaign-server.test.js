@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { campaignJobMeta, campaignJobMatches, recoverCampaignJob } from '../extension/campaign-jobs.js';
 import { emptyCampaign } from '../extension/campaign-planner.js';
 import { directorInput, directorPass } from '../extension/story-director.js';
-import { serverPlannerProgress } from '../extension/planner-progress.js';
+import { plannerRetryWaitMs, serverPlannerProgress } from '../extension/planner-progress.js';
 
 const source = readFileSync(new URL('../extension/index.js', import.meta.url), 'utf8');
 function install(scope, ...names) {
@@ -146,7 +146,8 @@ function transport() {
     const job = { id: 'job', runKey: 'run', status: 'processing', attempts: 1 };
     const scope = { URL, Response, DOMException,
         PLANNER_BACKEND_PATHS: new Set(['/api/backends/chat-completions/generate']), PLANNER_SERVER_BASE: '/server',
-        detachedPlannerEnabled: true, serverPlannerProgress, showCampaignPhase() {},
+        detachedPlannerEnabled: true, serverPlannerProgress, showCampaignPhase() {}, plannerRetryWaitMs,
+        getSettings: () => ({ plannerRetryWaitMinutes: 9 }),
         plannerNativeFetch: async (path, options) => { requests.push({ path, ...options }); return new Response(JSON.stringify({ job }), { status: 202 }); },
         rememberDetachedPlannerJob() {}, setTimeout: callback => waits.push(callback),
         plannerServerApi: async path => { requests.push({ path, method: 'GET' }); return { job: { ...job, status: 'complete', text: 'original result', attempts: 2 } }; },
@@ -166,6 +167,7 @@ test('browser transport submits once, polls and returns only the original comple
     h.waits.shift()();
     const response = await pending;
     assert.equal((await response.json()).choices[0].message.content, 'original result');
+    assert.equal(JSON.parse(h.requests[0].body).requestTimeoutMs, 9 * 60 * 1000, 'the job carries the chosen retry wait');
     assert.equal(h.requests.filter(request => request.method === 'POST').length, 1);
     assert.equal(h.requests.filter(request => request.method === 'GET').length, 1);
     assert.equal(h.attempt.serverAttempts, 2);

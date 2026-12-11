@@ -21,7 +21,10 @@ const jobs = new Map();
 const endpointFormats = new Map();
 const MAX_FINISHED_JOBS = 40;
 const MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
-const REQUEST_TIMEOUT_MS = 2 * 60 * 1000;
+const REQUEST_TIMEOUT_MS = 4 * 60 * 1000;
+// A browser may ask for a longer or shorter wait for its own jobs, within
+// these bounds, through the extension's Planner retry wait setting.
+const REQUEST_TIMEOUT_LIMITS_MS = [60 * 1000, 30 * 60 * 1000];
 const ALLOWED_BACKENDS = new Set([
     '/api/backends/chat-completions/generate',
     '/api/backends/text-completions/generate',
@@ -76,6 +79,14 @@ function endpointFormatKey(userRoot, url) {
 function directEndpoint(req, request, backendPath) {
     if (backendPath !== '/api/backends/chat-completions/generate' || request.chat_completion_source !== 'custom' || !String(request.custom_url || '').trim()) return null;
     return { key: readPlannerSecret(req, request.secret_id, request.secret_slot) };
+}
+
+// The browser's choice is advice: anything missing, malformed or extreme
+// keeps the server default instead of failing the job.
+function requestedTimeoutMs(value, fallback) {
+    return typeof value === 'number' && Number.isFinite(value) && value > 0
+        ? Math.min(REQUEST_TIMEOUT_LIMITS_MS[1], Math.max(REQUEST_TIMEOUT_LIMITS_MS[0], Math.round(value)))
+        : fallback;
 }
 
 function publicJob(job) {
@@ -729,7 +740,7 @@ export async function init(router, { fetchImpl = fetch, retryDelays = [15000, 60
                 fetchImpl,
                 retryDelays,
                 maxNetworkAttempts,
-                requestTimeoutMs,
+                requestTimeoutMs: requestedTimeoutMs(req.body?.requestTimeoutMs, requestTimeoutMs),
                 attempts: 0,
                 controller: new AbortController(),
                 status: 'queued',

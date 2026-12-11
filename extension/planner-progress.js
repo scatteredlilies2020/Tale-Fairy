@@ -1,5 +1,24 @@
 // Allow slower providers and reasoning models to finish a complete plan.
 export const PLANNER_RESPONSE_TIMEOUT_MS = 5 * 60 * 1000;
+// Whole minutes the server lets one planner attempt stay silent before it
+// gives up on that attempt. Content and reasoning count as progress.
+export const PLANNER_RETRY_WAIT_MINUTES = Object.freeze({ default: 4, min: 1, max: 30 });
+
+// A blank, malformed or non-positive choice means the default, not zero.
+export function normalizePlannerRetryWait(value) {
+    const minutes = Math.round(Number(value));
+    return minutes >= PLANNER_RETRY_WAIT_MINUTES.min ? Math.min(PLANNER_RETRY_WAIT_MINUTES.max, minutes) : PLANNER_RETRY_WAIT_MINUTES.default;
+}
+
+export function plannerRetryWaitMs(settings) {
+    return normalizePlannerRetryWait(settings?.plannerRetryWaitMinutes) * 60 * 1000;
+}
+
+// The tab waits at least as long as the server gives one silent attempt, so a
+// longer retry wait is never cut short by the browser releasing first.
+export function plannerBrowserWaitMs(retryWaitMs) {
+    return Math.max(PLANNER_RESPONSE_TIMEOUT_MS, (Number(retryWaitMs) || 0) + 60 * 1000);
+}
 
 export function plannerElapsed(milliseconds) {
     const seconds = Math.max(0, Math.floor(Number(milliseconds) / 1000) || 0);

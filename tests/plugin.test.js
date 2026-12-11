@@ -238,6 +238,51 @@ test('timeout retries an adapter that ignores abort, and its late response canno
     assert.equal(job.inactivityTimeoutMs, 80);
 });
 
+test('a submitted job may choose its inactivity wait within safe bounds; anything else keeps the server default', async () => {
+    const router = routerMock();
+    await init(router, { fetchImpl: async () => new Response(JSON.stringify({ choices: [{ message: { content: 'saved plan' } }] })) });
+    const choices = [[undefined, 4 * 60 * 1000], [9 * 60 * 1000, 9 * 60 * 1000], [1500, 60 * 1000], [9 * 60 * 60 * 1000, 30 * 60 * 1000],
+        ['240000', 4 * 60 * 1000], [null, 4 * 60 * 1000], [-60 * 1000, 4 * 60 * 1000], [0, 4 * 60 * 1000], ['soon', 4 * 60 * 1000]];
+    for (const [index, [value, expected]] of choices.entries()) {
+        const body = campaignBody(`retry-wait-choice-${index}`);
+        if (value !== undefined) body.requestTimeoutMs = value;
+        const res = responseMock();
+        await router.routes.get('POST /planner-jobs/generate')(request(body), res);
+        assert.equal(res.statusCode, 202);
+        assert.equal(res.payload.job.inactivityTimeoutMs, expected, `requestTimeoutMs: ${String(value)}`);
+    }
+});
+
+test('a chosen wait replaces the server default for its own job and stays with it when the submission repeats', async () => {
+    const router = routerMock(), releases = [];
+    await init(router, { maxNetworkAttempts: 3, requestTimeoutMs: 5, retryDelays: [1, 1],
+        fetchImpl: () => new Promise(resolve => releases.push(resolve)) });
+    const body = campaignBody('retry-wait-chosen');
+    body.requestTimeoutMs = 60 * 1000;
+    const first = responseMock();
+    await router.routes.get('POST /planner-jobs/generate')(request(body), first);
+    // Five silent milliseconds would already have started a retry; the chosen minute has not.
+    await new Promise(resolve => setTimeout(resolve, 25));
+    const job = inspectJob(router, first.payload.job.id);
+    assert.equal(job.status, 'processing');
+    assert.equal(job.attempts, 1);
+    assert.equal(job.inactivityTimeoutMs, 60 * 1000);
+    body.requestTimeoutMs = 2 * 60 * 1000;
+    const repeated = responseMock();
+    await router.routes.get('POST /planner-jobs/generate')(request(body), repeated);
+    assert.equal(repeated.payload.job.id, job.id, 'a retained run key returns the existing job');
+    assert.equal(repeated.payload.job.inactivityTimeoutMs, 60 * 1000, 'with the wait it was submitted with');
+    // A job that makes no choice still uses the server default.
+    const plain = responseMock();
+    await router.routes.get('POST /planner-jobs/generate')(request(campaignBody('retry-wait-default')), plain);
+    const exhausted = await untilJob(router, plain.payload.job.id, job => job.status === 'error');
+    assert.equal(exhausted.inactivityTimeoutMs, 5);
+    assert.equal(exhausted.attempts, 3);
+    assert.match(exhausted.error, /timed out/);
+    releases[0](new Response(JSON.stringify({ choices: [{ message: { content: 'patient plan' } }] })));
+    assert.equal((await untilJob(router, job.id, job => job.status === 'complete')).text, 'patient plan');
+});
+
 for (const kind of ['partial-stream', 'partial-json', 'heartbeat']) {
     test(`a stalled ${kind} is discarded and retried after inactivity`, async t => {
         const router = routerMock();
